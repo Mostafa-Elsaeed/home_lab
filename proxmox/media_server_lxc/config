@@ -1,0 +1,16 @@
+//$pct config 101
+    arch: amd64
+    cores: 8
+    features: nesting=1
+    hostname: Media-Server
+    memory: 6144
+    mp0: /mnt/truenas_share,mp=/mnt/HDD
+    net0: name=eth0,bridge=vmbr0,firewall=1,gw=192.168.1.1,hwaddr=BC:24:11:EF:92:06,ip=192.168.1.250/24,type=veth
+    onboot: 1
+    ostype: ubuntu
+    rootfs: local-lvm:vm-101-disk-0,size=100G
+    startup: order=10,up=120
+    swap: 10240
+    unprivileged: 1
+    lxc.cgroup2.devices.allow: c 10:200 rwm
+    lxc.mount.entry: /dev/net/tun dev/net/tun none bind,create=file
