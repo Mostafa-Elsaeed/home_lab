@@ -2,13 +2,60 @@
 set -euo pipefail
 export LC_ALL=C
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
 STORAGE="local-lvm"
 VG="pve"
 NFS_MOUNT="/mnt/truenas_share"
 BACKUP_DIR="${NFS_MOUNT}/proxmox-backups"
 CONF_BAK_DIR="/root/lxc-conf-backups"
-DEFAULT_JSON="/root/helper_scripts/lxc-resize-plan.json"
+DEFAULT_JSON="${SCRIPT_DIR}/lxc-resize-plan.json"
+TEMPLATE_DEFAULT="local:vztmpl/debian-12-standard_12.7-1_amd64.tar.zst"
 BUFFER_GB=10
+
+prompt_val() {
+  local label="$1"
+  local current="$2"
+  local input
+  read -r -p "  ${label} [${current}]: " input
+  if [[ -n "$input" ]]; then
+    echo "$input"
+  else
+    echo "$current"
+  fi
+}
+
+configure_settings() {
+  local force_prompt="${1:-0}"
+  if (( force_prompt == 0 )); then
+    echo ""
+    echo "Current settings:"
+    echo "  STORAGE          = $STORAGE"
+    echo "  VG               = $VG"
+    echo "  NFS_MOUNT        = $NFS_MOUNT"
+    echo "  BACKUP_DIR       = $BACKUP_DIR"
+    echo "  CONF_BAK_DIR     = $CONF_BAK_DIR"
+    echo "  DEFAULT_JSON     = $DEFAULT_JSON"
+    echo "  TEMPLATE_DEFAULT = $TEMPLATE_DEFAULT"
+    echo "  BUFFER_GB        = $BUFFER_GB"
+    read -r -p "Change any of these settings? [y/N]: " ans
+    [[ "$ans" =~ ^[Yy]$ ]] || return 0
+  fi
+
+  local old_nfs="$NFS_MOUNT"
+  STORAGE=$(prompt_val "STORAGE" "$STORAGE")
+  VG=$(prompt_val "VG" "$VG")
+  NFS_MOUNT=$(prompt_val "NFS_MOUNT" "$NFS_MOUNT")
+
+  if [[ "$NFS_MOUNT" != "$old_nfs" ]]; then
+    BACKUP_DIR="${NFS_MOUNT}/proxmox-backups"
+  fi
+  BACKUP_DIR=$(prompt_val "BACKUP_DIR" "$BACKUP_DIR")
+  CONF_BAK_DIR=$(prompt_val "CONF_BAK_DIR" "$CONF_BAK_DIR")
+  DEFAULT_JSON=$(prompt_val "DEFAULT_JSON" "$DEFAULT_JSON")
+  TEMPLATE_DEFAULT=$(prompt_val "TEMPLATE_DEFAULT" "$TEMPLATE_DEFAULT")
+  BUFFER_GB=$(prompt_val "BUFFER_GB" "$BUFFER_GB")
+}
 
 to_gb() {
   awk -v v="$1" 'BEGIN {
@@ -31,6 +78,7 @@ require_cmd() {
 preflight_apply() {
   require_cmd zstd
   require_cmd python3
+  configure_settings 0
 
   if ! mountpoint -q "$NFS_MOUNT"; then
     echo "[ERROR] $NFS_MOUNT is not mounted. Aborting so backups cannot fill pve-root."
@@ -100,8 +148,8 @@ export_json() {
       rec_disk_gb="$disk_gb"
     fi
 
-    python3 - "$tmp_jsonl" "$ctid" "$hostname" "$status" "$vol_storage" "$lv_name" \
-      "$cores" "$mem" "$swap" "$disk_gb" "$disk_used_gb" "$rec_disk_gb" <<'PY' in <<< "$conf"
+    printf '%s\n' "$conf" | python3 - "$tmp_jsonl" "$ctid" "$hostname" "$status" "$vol_storage" "$lv_name" \
+      "$cores" "$mem" "$swap" "$disk_gb" "$disk_used_gb" "$rec_disk_gb" <<'PY'
 import json, re, sys
 
 (out_path, ctid, name, status, storage, lv_name,
@@ -111,6 +159,7 @@ conf_text = sys.stdin.read()
 
 nameserver = None
 searchdomain = None
+unprivileged = 1
 interfaces = []
 
 for line in conf_text.splitlines():
@@ -120,6 +169,10 @@ for line in conf_text.splitlines():
     elif line.startswith("searchdomain:"):
         val = line.split(":", 1)[1].strip()
         searchdomain = val or None
+    elif line.startswith("unprivileged:"):
+        val = line.split(":", 1)[1].strip()
+        if val.isdigit():
+            unprivileged = int(val)
     elif re.match(r"^net\d+:", line):
         key, spec = line.split(":", 1)
         spec = spec.strip()
@@ -140,13 +193,8 @@ for line in conf_text.splitlines():
         else:
             mode = "none"
 
-        tag_val = None
-        if "tag" in parts and parts["tag"].isdigit():
-            tag_val = int(parts["tag"])
-
-        fw_val = 0
-        if "firewall" in parts and parts["firewall"].isdigit():
-            fw_val = int(parts["firewall"])
+        tag_val = int(parts["tag"]) if "tag" in parts and parts["tag"].isdigit() else None
+        fw_val = int(parts["firewall"]) if "firewall" in parts and parts["firewall"].isdigit() else 0
 
         interfaces.append({
             "key": key.strip(),
@@ -167,6 +215,7 @@ record = {
     "id": int(ctid),
     "name": name,
     "status": status,
+    "unprivileged": unprivileged,
     "storage": storage,
     "lv_name": lv_name,
     "cpu": {
@@ -198,10 +247,10 @@ with open(out_path, "a", encoding="utf-8") as f:
 PY
   done < <(pct list | awk 'NR>1 {print $1, $2}')
 
-  python3 - "$tmp_jsonl" "$out_file" <<'PY'
+  python3 - "$tmp_jsonl" "$out_file" "$STORAGE" "$BUFFER_GB" <<'PY'
 import json, os, sys, tempfile
 
-src, dst = sys.argv[1], sys.argv[2]
+src, dst, storage, buffer_gb = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4])
 containers = []
 with open(src, encoding="utf-8") as f:
     for line in f:
@@ -213,8 +262,8 @@ containers.sort(key=lambda x: ((x.get("disk") or {}).get("actual_disk_gb") or -1
 
 payload = {
     "version": 2,
-    "storage": "local-lvm",
-    "buffer_gb": 10,
+    "storage": storage,
+    "buffer_gb": buffer_gb,
     "containers": containers,
 }
 
@@ -429,11 +478,7 @@ for c in containers:
     rec_d = "N/A" if disk.get("recommended_disk_gb") is None else str(disk["recommended_disk_gb"])
     used_d = "-" if disk.get("actual_disk_used_gb") is None else f"{disk['actual_disk_used_gb']}G"
     ifaces = (c.get("network") or {}).get("interfaces") or []
-    if ifaces:
-        n0 = ifaces[0]
-        net_s = f"{n0.get('mode','?')}:{n0.get('ip') or '-'}"
-    else:
-        net_s = "none"
+    net_s = f"{ifaces[0].get('mode','?')}:{ifaces[0].get('ip') or '-'}" if ifaces else "none"
     print(f"{c['id']:<6} {str(c['name'])[:16]:<16} {str(c.get('status',''))[:8]:<8} "
           f"{cpu['actual_cpu_cores']}->{cpu['recommended_cpu_cores']:<6} "
           f"{ram['actual_ram_mb']}->{ram['recommended_ram_mb']:<10} "
@@ -544,10 +589,10 @@ PY
 
           echo ""
           echo "--- CT $target ($ct_name) ---"
-          echo "  1) cpu     (actual: $act_cpu -> rec: $rec_cpu)"
-          echo "  2) ram     (actual: $act_ram -> rec: $rec_ram MB)"
-          echo "  3) swap    (actual: $act_swap -> rec: $rec_swap MB)"
-          echo "  4) disk    (actual: ${act_disk}G -> rec: ${rec_disk}G)"
+          echo "  1) cpu     (actual: $act_cpu -> rec:$rec_cpu)"
+          echo "  2) ram     (actual: $act_ram -> rec:$rec_ram MB)"
+          echo "  3) swap    (actual: $act_swap -> rec:$rec_swap MB)"
+          echo "  4) disk    (actual: ${act_disk}G -> rec:${rec_disk}G)"
           echo "  5) network (net0 mode=$n0_mode, ip=${n0_ip:-none}, gw=${n0_gw:-none}, dns=${dns_ns:-none})"
           echo "  b) back to table"
           read -r -p "Pick element to edit: " elem
@@ -608,261 +653,4 @@ for c in d["containers"]:
     if c["id"] == ctid: c["disk"]["recommended_disk_gb"] = v; break
 with open(path, "w", encoding="utf-8") as f: json.dump(d, f, indent=2); f.write("\n")
 PY
-              then echo "  [OK] disk -> ${val}G"; else echo "  [WARN] Invalid disk GB (>= 1 or null)."; fi
-              ;;
-            5)
-              read -r -p "  net0 mode (dhcp/static/none) [$n0_mode]: " in_mode
-              in_mode="${in_mode:-$n0_mode}"
-              in_ip="$n0_ip"
-              in_gw="$n0_gw"
-              if [[ "$in_mode" == "dhcp" ]]; then
-                in_ip="dhcp"
-                in_gw=""
-              elif [[ "$in_mode" == "static" ]]; then
-                read -r -p "  net0 ip/cidr [${n0_ip:-192.168.1.50/24}]: " ip_in
-                [[ -n "$ip_in" ]] && in_ip="$ip_in"
-                read -r -p "  net0 gw [${n0_gw:-192.168.1.1}]: " gw_in
-                [[ -n "$gw_in" ]] && in_gw="$gw_in"
-              else
-                in_ip=""
-                in_gw=""
-              fi
-              read -r -p "  nameserver [${dns_ns:-none}]: " in_ns
-              [[ "$in_ns" == "none" ]] && in_ns=""
-              [[ -z "$in_ns" ]] && in_ns="$dns_ns"
-
-              python3 - "$work_json" "$target" "$in_mode" "$in_ip" "$in_gw" "$in_ns" <<'PY'
-import json, sys
-path, ctid, mode, ip, gw, ns = sys.argv[1:]
-ctid = int(ctid)
-with open(path, encoding="utf-8") as f:
-    d = json.load(f)
-for c in d["containers"]:
-    if c["id"] == ctid:
-        net = c.setdefault("network", {"nameserver": None, "searchdomain": None, "interfaces": []})
-        net["nameserver"] = ns or None
-        ifaces = net.setdefault("interfaces", [])
-        if not ifaces:
-            ifaces.append({"key": "net0", "name": "eth0", "bridge": "vmbr0", "hwaddr": None,
-                           "mode": mode, "ip": ip or None, "gw": gw or None,
-                           "ip6": None, "gw6": None, "tag": None, "firewall": 0, "raw": ""})
-        else:
-            n0 = ifaces[0]
-            n0["mode"] = mode
-            n0["ip"] = ip or None
-            n0["gw"] = gw or None
-        break
-with open(path, "w", encoding="utf-8") as f:
-    json.dump(d, f, indent=2)
-    f.write("\n")
-PY
-              echo "  [OK] network updated for CT $target."
-              ;;
-            b|B) break ;;
-            *) echo "  [WARN] Pick 1-5 or b." ;;
-          esac
-        done
-        ;;
-    esac
-  done
-}
-
-apply_json() {
-  local json_file="${1:-$DEFAULT_JSON}"
-  preflight_apply
-  preview_json "$json_file"
-
-  echo ""
-  read -r -p "Apply these changes now? [y/N]: " confirm
-  if [[ ! "$confirm" =~ ^[Yy]$ ]]; then
-    echo "Aborted. No changes were made."
-    return 0
-  fi
-
-  mapfile -t ROWS < <(
-    python3 - "$json_file" <<'PY'
-import json, sys
-
-with open(sys.argv[1], encoding="utf-8") as f:
-    data = json.load(f)
-
-containers = sorted(
-    data["containers"],
-    key=lambda x: ((x.get("disk") or {}).get("actual_disk_gb") or -1),
-    reverse=True,
-)
-
-for c in containers:
-    cpu, ram, swap, disk = c["cpu"], c["ram"], c["swap"], c["disk"]
-    cur_d = "" if disk.get("actual_disk_gb") is None else str(disk["actual_disk_gb"])
-    rec_d = "" if disk.get("recommended_disk_gb") is None else str(disk["recommended_disk_gb"])
-    print("|".join([
-        str(c["id"]), str(c["name"]),
-        str(cpu["actual_cpu_cores"]), str(cpu["recommended_cpu_cores"]),
-        str(ram["actual_ram_mb"]), str(ram["recommended_ram_mb"]),
-        str(swap["actual_swap_mb"]), str(swap["recommended_swap_mb"]),
-        cur_d, rec_d, str(c.get("lv_name") or ""),
-    ]))
-PY
-  )
-
-  for row in "${ROWS[@]}"; do
-    IFS='|' read -r ctid name cpu rec_cpu ram rec_ram swap rec_swap cur_disk rec_disk lv_name <<< "$row"
-    echo ""
-    echo "--------------------------------------------------"
-    echo "CT $ctid ($name)"
-
-    if ! pct status "$ctid" >/dev/null 2>&1; then
-      echo "  [SKIP] CT $ctid does not exist."
-      continue
-    fi
-
-    if pct config "$ctid" 2>/dev/null | grep -q '^lock:'; then
-      echo "  [SKIP] CT $ctid is locked."
-      continue
-    fi
-
-    local was_running=0
-    if pct status "$ctid" | grep -q "running"; then
-      was_running=1
-    fi
-
-    cp "/etc/pve/lxc/${ctid}.conf" "${CONF_BAK_DIR}/${ctid}.conf.bak"
-
-    if [[ "$cpu" != "$rec_cpu" || "$ram" != "$rec_ram" || "$swap" != "$rec_swap" ]]; then
-      echo "  -> Setting cores=${rec_cpu}, memory=${rec_ram}MB, swap=${rec_swap}MB..."
-      pct set "$ctid" -cores "$rec_cpu" -memory "$rec_ram" -swap "$rec_swap"
-    fi
-
-    if [[ -n "$rec_disk" && -n "$cur_disk" && "$rec_disk" != "$cur_disk" ]]; then
-      if (( rec_disk > cur_disk )); then
-        echo "  -> Expanding rootfs online to ${rec_disk}G..."
-        pct resize "$ctid" rootfs "${rec_disk}G"
-      else
-        if pct config "$ctid" | grep -qE '^mp[0-9]+:.*backup=1'; then
-          echo "  -> [SKIP SHRINK] Mount point has backup=1 enabled."
-          continue
-        fi
-
-        echo "  -> Backing up CT $ctid to $BACKUP_DIR..."
-        vzdump "$ctid" --mode stop --compress zstd --dumpdir "$BACKUP_DIR"
-
-        local backup_file
-        backup_file=$(ls -1t "${BACKUP_DIR}/vzdump-lxc-${ctid}-"*.tar.zst 2>/dev/null | head -n 1 || true)
-        [[ -n "$backup_file" && -f "$backup_file" ]] || { echo "  -> [ERROR] Backup missing"; continue; }
-
-        echo "  -> Verifying backup integrity..."
-        zstd -t "$backup_file"
-
-        # Build restore network args from JSON
-        mapfile -t NET_ARGS < <(
-          python3 - "$json_file" "$ctid" <<'PY'
-import json, sys
-path, ctid = sys.argv[1], int(sys.argv[2])
-with open(path, encoding="utf-8") as f:
-    data = json.load(f)
-for c in data["containers"]:
-    if c["id"] == ctid:
-        net = c.get("network") or {}
-        if net.get("nameserver"):
-            print(f"--nameserver\n{net['nameserver']}")
-        if net.get("searchdomain"):
-            print(f"--searchdomain\n{net['searchdomain']}")
-        ifaces = net.get("interfaces") or []
-        if ifaces:
-            n0 = ifaces[0]
-            spec = [f"name={n0.get('name') or 'eth0'}"]
-            if n0.get("bridge"):
-                spec.append(f"bridge={n0['bridge']}")
-            if n0.get("hwaddr"):
-                spec.append(f"hwaddr={n0['hwaddr']}")
-            if n0.get("tag") is not None:
-                spec.append(f"tag={n0['tag']}")
-            if n0.get("firewall"):
-                spec.append(f"firewall={n0['firewall']}")
-            mode = n0.get("mode", "static")
-            if mode == "dhcp":
-                spec.append("ip=dhcp")
-            elif mode == "static" and n0.get("ip"):
-                spec.append(f"ip={n0['ip']}")
-                if n0.get("gw"):
-                    spec.append(f"gw={n0['gw']}")
-            if n0.get("ip6") == "dhcp":
-                spec.append("ip6=dhcp")
-            elif n0.get("ip6"):
-                spec.append(f"ip6={n0['ip6']}")
-                if n0.get("gw6"):
-                    spec.append(f"gw6={n0['gw6']}")
-            print(f"--{n0.get('key','net0')}\n" + ",".join(spec))
-        break
-PY
-        )
-
-        echo "  -> Restoring CT $ctid to ${rec_disk}G on ${STORAGE}..."
-        pct restore "$ctid" "$backup_file" --storage "$STORAGE" --rootfs "${STORAGE}:${rec_disk}" --force "${NET_ARGS[@]}"
-        pct set "$ctid" -cores "$rec_cpu" -memory "$rec_ram" -swap "$rec_swap"
-
-        if (( was_running == 1 )); then
-          pct start "$ctid"
-        fi
-      fi
-    fi
-  done
-
-  echo ""
-  echo "=== Final Thin Pool Status ==="
-  lvs -a -o lv_name,vg_name,lv_size,data_percent,metadata_percent
-}
-
-prompt_json_path() {
-  local current_path="$1"
-  local prompt_label="$2"
-  local input_path
-  read -r -p "$prompt_label [$current_path]: " input_path
-  if [[ -n "$input_path" ]]; then
-    echo "$input_path"
-  else
-    echo "$current_path"
-  fi
-}
-
-interactive_menu() {
-  local json_file="$DEFAULT_JSON"
-  while true; do
-    echo ""
-    echo "=== LXC Tuner Menu (Plan: $json_file) ==="
-    echo "  1) Export LXC info to JSON"
-    echo "  2) Validate JSON & preview diff"
-    echo "  3) Apply changes from JSON"
-    echo "  4) View & edit JSON table (save to file)"
-    echo "  5) Exit"
-    read -r -p "Choose an option [1-5]: " choice
-
-    case "$choice" in
-      1)
-        echo "Current export path: $json_file"
-        read -r -p "Change export path? [y/N]: " change_path
-        if [[ "$change_path" =~ ^[Yy]$ ]]; then
-          json_file=$(prompt_json_path "$json_file" "Enter output JSON path")
-        fi
-        export_json "$json_file"
-        ;;
-      2)
-        json_file=$(prompt_json_path "$json_file" "JSON file to validate")
-        preview_json "$json_file" || true
-        ;;
-      3)
-        json_file=$(prompt_json_path "$json_file" "JSON file to apply")
-        apply_json "$json_file" || true
-        ;;
-      4)
-        json_file=$(prompt_json_path "$json_file" "JSON file to view/edit")
-        edit_json_table "$json_file" || true
-        ;;
-      5) exit 0 ;;
-      *) echo "Invalid option." ;;
-    esac
-  done
-}
-
-interactive_menu
+              then echo "  [OK] disk -> ${val}G"; else echo "  [WARN] Invalid disk GB (>= 1 or null).";
