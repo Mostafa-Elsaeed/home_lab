@@ -589,10 +589,10 @@ PY
 
           echo ""
           echo "--- CT $target ($ct_name) ---"
-          echo "  1) cpu     (actual: $act_cpu -> rec:$rec_cpu)"
-          echo "  2) ram     (actual: $act_ram -> rec:$rec_ram MB)"
-          echo "  3) swap    (actual: $act_swap -> rec:$rec_swap MB)"
-          echo "  4) disk    (actual: ${act_disk}G -> rec:${rec_disk}G)"
+          echo "  1) cpu     (actual: $act_cpu -> rec: $rec_cpu)"
+          echo "  2) ram     (actual: $act_ram -> rec: $rec_ram MB)"
+          echo "  3) swap    (actual: $act_swap -> rec: $rec_swap MB)"
+          echo "  4) disk    (actual: ${act_disk}G -> rec: ${rec_disk}G)"
           echo "  5) network (net0 mode=$n0_mode, ip=${n0_ip:-none}, gw=${n0_gw:-none}, dns=${dns_ns:-none})"
           echo "  b) back to table"
           read -r -p "Pick element to edit: " elem
@@ -653,4 +653,580 @@ for c in d["containers"]:
     if c["id"] == ctid: c["disk"]["recommended_disk_gb"] = v; break
 with open(path, "w", encoding="utf-8") as f: json.dump(d, f, indent=2); f.write("\n")
 PY
-              then echo "  [OK] disk -> ${val}G"; else echo "  [WARN] Invalid disk GB (>= 1 or null).";
+              then echo "  [OK] disk -> ${val}G"; else echo "  [WARN] Invalid disk GB (>= 1 or null)."; fi
+              ;;
+            5)
+              read -r -p "  net0 mode (dhcp/static/none) [$n0_mode]: " in_mode
+              in_mode="${in_mode:-$n0_mode}"
+              in_ip="$n0_ip"
+              in_gw="$n0_gw"
+              if [[ "$in_mode" == "dhcp" ]]; then
+                in_ip="dhcp"
+                in_gw=""
+              elif [[ "$in_mode" == "static" ]]; then
+                read -r -p "  net0 ip/cidr [${n0_ip:-192.168.1.50/24}]: " ip_in
+                [[ -n "$ip_in" ]] && in_ip="$ip_in"
+                read -r -p "  net0 gw [${n0_gw:-192.168.1.1}]: " gw_in
+                [[ -n "$gw_in" ]] && in_gw="$gw_in"
+              else
+                in_ip=""
+                in_gw=""
+              fi
+              read -r -p "  nameserver [${dns_ns:-none}]: " in_ns
+              [[ "$in_ns" == "none" ]] && in_ns=""
+              [[ -z "$in_ns" ]] && in_ns="$dns_ns"
+
+              python3 - "$work_json" "$target" "$in_mode" "$in_ip" "$in_gw" "$in_ns" <<'PY'
+import json, sys
+path, ctid, mode, ip, gw, ns = sys.argv[1:]
+ctid = int(ctid)
+with open(path, encoding="utf-8") as f:
+    d = json.load(f)
+for c in d["containers"]:
+    if c["id"] == ctid:
+        net = c.setdefault("network", {"nameserver": None, "searchdomain": None, "interfaces": []})
+        net["nameserver"] = ns or None
+        ifaces = net.setdefault("interfaces", [])
+        if not ifaces:
+            ifaces.append({"key": "net0", "name": "eth0", "bridge": "vmbr0", "hwaddr": None,
+                           "mode": mode, "ip": ip or None, "gw": gw or None,
+                           "ip6": None, "gw6": None, "tag": None, "firewall": 0, "raw": ""})
+        else:
+            n0 = ifaces[0]
+            n0["mode"] = mode
+            n0["ip"] = ip or None
+            n0["gw"] = gw or None
+        break
+with open(path, "w", encoding="utf-8") as f:
+    json.dump(d, f, indent=2)
+    f.write("\n")
+PY
+              echo "  [OK] network updated for CT $target."
+              ;;
+            b|B) break ;;
+            *) echo "  [WARN] Pick 1-5 or b." ;;
+          esac
+        done
+        ;;
+    esac
+  done
+}
+
+apply_json() {
+  local json_file="${1:-$DEFAULT_JSON}"
+  preflight_apply
+  preview_json "$json_file"
+
+  echo ""
+  read -r -p "Apply these changes now? [y/N]: " confirm
+  if [[ ! "$confirm" =~ ^[Yy]$ ]]; then
+    echo "Aborted. No changes were made."
+    return 0
+  fi
+
+  mapfile -t ROWS < <(
+    python3 - "$json_file" <<'PY'
+import json, sys
+
+with open(sys.argv[1], encoding="utf-8") as f:
+    data = json.load(f)
+
+containers = sorted(
+    data["containers"],
+    key=lambda x: ((x.get("disk") or {}).get("actual_disk_gb") or -1),
+    reverse=True,
+)
+
+for c in containers:
+    cpu, ram, swap, disk = c["cpu"], c["ram"], c["swap"], c["disk"]
+    cur_d = "" if disk.get("actual_disk_gb") is None else str(disk["actual_disk_gb"])
+    rec_d = "" if disk.get("recommended_disk_gb") is None else str(disk["recommended_disk_gb"])
+    print("|".join([
+        str(c["id"]), str(c["name"]),
+        str(cpu["actual_cpu_cores"]), str(cpu["recommended_cpu_cores"]),
+        str(ram["actual_ram_mb"]), str(ram["recommended_ram_mb"]),
+        str(swap["actual_swap_mb"]), str(swap["recommended_swap_mb"]),
+        cur_d, rec_d, str(c.get("lv_name") or ""),
+    ]))
+PY
+  )
+
+  for row in "${ROWS[@]}"; do
+    IFS='|' read -r ctid name cpu rec_cpu ram rec_ram swap rec_swap cur_disk rec_disk lv_name <<< "$row"
+    echo ""
+    echo "--------------------------------------------------"
+    echo "CT $ctid ($name)"
+
+    if ! pct status "$ctid" >/dev/null 2>&1; then
+      echo "  [SKIP] CT $ctid does not exist."
+      continue
+    fi
+
+    if pct config "$ctid" 2>/dev/null | grep -q '^lock:'; then
+      echo "  [SKIP] CT $ctid is locked."
+      continue
+    fi
+
+    local was_running=0
+    if pct status "$ctid" | grep -q "running"; then
+      was_running=1
+    fi
+
+    cp "/etc/pve/lxc/${ctid}.conf" "${CONF_BAK_DIR}/${ctid}.conf.bak"
+
+    if [[ "$cpu" != "$rec_cpu" || "$ram" != "$rec_ram" || "$swap" != "$rec_swap" ]]; then
+      echo "  -> Setting cores=${rec_cpu}, memory=${rec_ram}MB, swap=${rec_swap}MB..."
+      pct set "$ctid" -cores "$rec_cpu" -memory "$rec_ram" -swap "$rec_swap"
+    fi
+
+    if [[ -n "$rec_disk" && -n "$cur_disk" && "$rec_disk" != "$cur_disk" ]]; then
+      if (( rec_disk > cur_disk )); then
+        echo "  -> Expanding rootfs online to ${rec_disk}G..."
+        pct resize "$ctid" rootfs "${rec_disk}G"
+      else
+        if pct config "$ctid" | grep -qE '^mp[0-9]+:.*backup=1'; then
+          echo "  -> [SKIP SHRINK] Mount point has backup=1 enabled."
+          continue
+        fi
+
+        echo "  -> Backing up CT $ctid to $BACKUP_DIR..."
+        vzdump "$ctid" --mode stop --compress zstd --dumpdir "$BACKUP_DIR"
+
+        local backup_file
+        backup_file=$(ls -1t "${BACKUP_DIR}/vzdump-lxc-${ctid}-"*.tar.zst 2>/dev/null | head -n 1 || true)
+        [[ -n "$backup_file" && -f "$backup_file" ]] || { echo "  -> [ERROR] Backup missing"; continue; }
+
+        echo "  -> Verifying backup integrity..."
+        zstd -t "$backup_file"
+
+        mapfile -t NET_ARGS < <(
+          python3 - "$json_file" "$ctid" <<'PY'
+import json, sys
+path, ctid = sys.argv[1], int(sys.argv[2])
+with open(path, encoding="utf-8") as f:
+    data = json.load(f)
+for c in data["containers"]:
+    if c["id"] == ctid:
+        net = c.get("network") or {}
+        if net.get("nameserver"):
+            print(f"--nameserver\n{net['nameserver']}")
+        if net.get("searchdomain"):
+            print(f"--searchdomain\n{net['searchdomain']}")
+        ifaces = net.get("interfaces") or []
+        if ifaces:
+            n0 = ifaces[0]
+            spec = [f"name={n0.get('name') or 'eth0'}"]
+            if n0.get("bridge"):
+                spec.append(f"bridge={n0['bridge']}")
+            if n0.get("hwaddr"):
+                spec.append(f"hwaddr={n0['hwaddr']}")
+            if n0.get("tag") is not None:
+                spec.append(f"tag={n0['tag']}")
+            if n0.get("firewall"):
+                spec.append(f"firewall={n0['firewall']}")
+            mode = n0.get("mode", "static")
+            if mode == "dhcp":
+                spec.append("ip=dhcp")
+            elif mode == "static" and n0.get("ip"):
+                spec.append(f"ip={n0['ip']}")
+                if n0.get("gw"):
+                    spec.append(f"gw={n0['gw']}")
+            if n0.get("ip6") == "dhcp":
+                spec.append("ip6=dhcp")
+            elif n0.get("ip6"):
+                spec.append(f"ip6={n0['ip6']}")
+                if n0.get("gw6"):
+                    spec.append(f"gw6={n0['gw6']}")
+            print(f"--{n0.get('key','net0')}\n" + ",".join(spec))
+        break
+PY
+        )
+
+        echo "  -> Restoring CT $ctid to ${rec_disk}G on ${STORAGE}..."
+        pct restore "$ctid" "$backup_file" --storage "$STORAGE" --rootfs "${STORAGE}:${rec_disk}" --force "${NET_ARGS[@]}"
+        pct set "$ctid" -cores "$rec_cpu" -memory "$rec_ram" -swap "$rec_swap"
+
+        if (( was_running == 1 )); then
+          pct start "$ctid"
+        fi
+      fi
+    fi
+  done
+
+  echo ""
+  echo "=== Final Thin Pool Status ==="
+  lvs -a -o lv_name,vg_name,lv_size,data_percent,metadata_percent
+}
+
+restore_from_json() {
+  local json_file="${1:-$DEFAULT_JSON}"
+  preflight_apply
+  validate_json "$json_file"
+
+  echo ""
+  echo "=== Containers in $json_file ==="
+  python3 - "$json_file" <<'PY'
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as f:
+    data = json.load(f)
+for c in data["containers"]:
+    cpu, ram, swap, disk = c["cpu"], c["ram"], c["swap"], c["disk"]
+    disk_gb = disk.get("recommended_disk_gb") or disk.get("actual_disk_gb") or "?"
+    ifaces = (c.get("network") or {}).get("interfaces") or []
+    net_s = f"{ifaces[0].get('mode')}:{ifaces[0].get('ip') or '-'}" if ifaces else "none"
+    print(f"  CT {c['id']:<5} {str(c['name']):<18} status={c.get('status','?'):<8} "
+          f"cpu={cpu['recommended_cpu_cores']} ram={ram['recommended_ram_mb']}M "
+          f"swap={swap['recommended_swap_mb']}M disk={disk_gb}G net0={net_s}")
+PY
+
+  echo ""
+  read -r -p "Enter CTID to restore (or blank to cancel): " ctid
+  [[ -z "$ctid" ]] && { echo "Cancelled."; return 0; }
+  if ! [[ "$ctid" =~ ^[0-9]+$ ]]; then
+    echo "[ERROR] Invalid CTID."
+    return 1
+  fi
+
+  local backup_file
+  backup_file=$(ls -1t "${BACKUP_DIR}/vzdump-lxc-${ctid}-"*.tar.zst 2>/dev/null | head -n 1 || true)
+  if [[ -z "$backup_file" || ! -f "$backup_file" ]]; then
+    echo "[ERROR] No backup found for CT $ctid in $BACKUP_DIR"
+    return 1
+  fi
+
+  echo "Found backup: $backup_file"
+  echo "Verifying backup integrity..."
+  zstd -t "$backup_file"
+
+  local meta
+  meta=$(python3 - "$json_file" "$ctid" <<'PY'
+import json, sys
+path, target = sys.argv[1], int(sys.argv[2])
+with open(path, encoding="utf-8") as f:
+    data = json.load(f)
+
+ct = next((c for c in data["containers"] if c["id"] == target), None)
+if not ct:
+    sys.exit(1)
+
+cpu, ram, swap, disk = ct["cpu"], ct["ram"], ct["swap"], ct["disk"]
+disk_gb = disk.get("recommended_disk_gb")
+if disk_gb is None:
+    disk_gb = disk.get("actual_disk_gb")
+if disk_gb is None:
+    sys.exit(2)
+
+net = ct.get("network") or {}
+ns = net.get("nameserver") or ""
+sd = net.get("searchdomain") or ""
+ifaces = net.get("interfaces") or []
+
+def build_spec(iface):
+    spec = [f"name={iface.get('name') or 'eth0'}"]
+    if iface.get("bridge"):
+        spec.append(f"bridge={iface['bridge']}")
+    if iface.get("hwaddr"):
+        spec.append(f"hwaddr={iface['hwaddr']}")
+    if iface.get("tag") is not None:
+        spec.append(f"tag={iface['tag']}")
+    if iface.get("firewall"):
+        spec.append(f"firewall={iface['firewall']}")
+    mode = iface.get("mode", "static")
+    if mode == "dhcp":
+        spec.append("ip=dhcp")
+    elif mode == "static" and iface.get("ip"):
+        spec.append(f"ip={iface['ip']}")
+        if iface.get("gw"):
+            spec.append(f"gw={iface['gw']}")
+    if iface.get("ip6") == "dhcp":
+        spec.append("ip6=dhcp")
+    elif iface.get("ip6"):
+        spec.append(f"ip6={iface['ip6']}")
+        if iface.get("gw6"):
+            spec.append(f"gw6={iface['gw6']}")
+    return ",".join(spec)
+
+net0_key = ifaces[0].get("key", "net0") if ifaces else "net0"
+net0_spec = build_spec(ifaces[0]) if ifaces else ""
+extra = [f"{i.get('key')}={build_spec(i)}" for i in ifaces[1:] if i.get("key")]
+
+print("\t".join([
+    str(ct.get("status", "stopped")),
+    str(cpu["recommended_cpu_cores"]),
+    str(ram["recommended_ram_mb"]),
+    str(swap["recommended_swap_mb"]),
+    str(disk_gb),
+    ns,
+    sd,
+    net0_key,
+    net0_spec,
+    ";".join(extra),
+]))
+PY
+) || { echo "[ERROR] CT $ctid missing or missing disk size in $json_file"; return 1; }
+
+  IFS=$'\t' read -r orig_status rec_cpu rec_ram rec_swap disk_gb ns sd net0_key net0_spec extra_nets <<< "$meta"
+
+  if [[ -f "/etc/pve/lxc/${ctid}.conf" ]]; then
+    cp "/etc/pve/lxc/${ctid}.conf" "${CONF_BAK_DIR}/${ctid}.conf.restore.bak"
+  fi
+
+  local -a restore_args=(
+    "--storage" "$STORAGE"
+    "--rootfs" "${STORAGE}:${disk_gb}"
+    "--cores" "$rec_cpu"
+    "--memory" "$rec_ram"
+    "--swap" "$rec_swap"
+    "--force"
+  )
+  [[ -n "$ns" ]] && restore_args+=("--nameserver" "$ns")
+  [[ -n "$sd" ]] && restore_args+=("--searchdomain" "$sd")
+  [[ -n "$net0_spec" ]] && restore_args+=("--${net0_key}" "$net0_spec")
+
+  echo ""
+  echo "Will restore CT $ctid from:"
+  echo "  Backup : $backup_file"
+  echo "  Rootfs : ${STORAGE}:${disk_gb}G"
+  echo "  Specs  : cores=${rec_cpu}, mem=${rec_ram}MB, swap=${rec_swap}MB"
+  echo "  Net0   : ${net0_key}=${net0_spec:-none} (dns=${ns:-none})"
+  read -r -p "Overwrite/restore CT $ctid now? [y/N]: " ok
+  [[ "$ok" =~ ^[Yy]$ ]] || { echo "Aborted."; return 0; }
+
+  pct restore "$ctid" "$backup_file" "${restore_args[@]}"
+
+  if [[ -n "$extra_nets" ]]; then
+    IFS=';' read -ra extras <<< "$extra_nets"
+    for entry in "${extras[@]}"; do
+      local k="${entry%%=*}"
+      local v="${entry#*=}"
+      pct set "$ctid" "-${k}" "$v"
+    done
+  fi
+
+  if [[ "$orig_status" == "running" ]]; then
+    read -r -p "Start CT $ctid now? [Y/n]: " start_ans
+    if [[ ! "$start_ans" =~ ^[Nn]$ ]]; then
+      pct start "$ctid"
+    fi
+  fi
+
+  echo "[OK] Restore complete for CT $ctid."
+}
+
+create_from_json() {
+  local json_file="${1:-$DEFAULT_JSON}"
+  require_cmd pct
+  require_cmd python3
+  validate_json "$json_file"
+  configure_settings 0
+
+  echo ""
+  echo "=== Containers in $json_file ==="
+  python3 - "$json_file" <<'PY'
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as f:
+    data = json.load(f)
+for c in data["containers"]:
+    cpu, ram, swap, disk = c["cpu"], c["ram"], c["swap"], c["disk"]
+    disk_gb = disk.get("recommended_disk_gb") or disk.get("actual_disk_gb") or 8
+    ifaces = (c.get("network") or {}).get("interfaces") or []
+    net_s = f"{ifaces[0].get('mode')}:{ifaces[0].get('ip') or '-'}" if ifaces else "none"
+    print(f"  CT {c['id']:<5} {str(c['name']):<18} cpu={cpu['recommended_cpu_cores']} "
+          f"ram={ram['recommended_ram_mb']}M swap={swap['recommended_swap_mb']}M "
+          f"disk={disk_gb}G net0={net_s}")
+PY
+
+  echo ""
+  read -r -p "Enter CTID to create from JSON backbone (or blank to cancel): " ctid
+  [[ -z "$ctid" ]] && { echo "Cancelled."; return 0; }
+  if ! [[ "$ctid" =~ ^[0-9]+$ ]]; then
+    echo "[ERROR] Invalid CTID."
+    return 1
+  fi
+
+  if pct status "$ctid" >/dev/null 2>&1; then
+    echo "[ERROR] CT $ctid already exists. Remove it first or choose another ID."
+    return 1
+  fi
+
+  echo ""
+  echo "Available templates on local:"
+  pveam list local 2>/dev/null || true
+  read -r -p "Template volume ID [$TEMPLATE_DEFAULT]: " tmpl
+  tmpl="${tmpl:-$TEMPLATE_DEFAULT}"
+
+  local meta
+  meta=$(python3 - "$json_file" "$ctid" <<'PY'
+import json, sys
+path, target = sys.argv[1], int(sys.argv[2])
+with open(path, encoding="utf-8") as f:
+    data = json.load(f)
+
+ct = next((c for c in data["containers"] if c["id"] == target), None)
+if not ct:
+    sys.exit(1)
+
+cpu, ram, swap, disk = ct["cpu"], ct["ram"], ct["swap"], ct["disk"]
+disk_gb = disk.get("recommended_disk_gb")
+if disk_gb is None:
+    disk_gb = disk.get("actual_disk_gb") or 8
+
+unpriv = 1 if ct.get("unprivileged", 1) else 0
+net = ct.get("network") or {}
+ns = net.get("nameserver") or ""
+sd = net.get("searchdomain") or ""
+ifaces = net.get("interfaces") or []
+
+def build_spec(iface):
+    spec = [f"name={iface.get('name') or 'eth0'}"]
+    if iface.get("bridge"):
+        spec.append(f"bridge={iface['bridge']}")
+    if iface.get("hwaddr"):
+        spec.append(f"hwaddr={iface['hwaddr']}")
+    if iface.get("tag") is not None:
+        spec.append(f"tag={iface['tag']}")
+    if iface.get("firewall"):
+        spec.append(f"firewall={iface['firewall']}")
+    mode = iface.get("mode", "static")
+    if mode == "dhcp":
+        spec.append("ip=dhcp")
+    elif mode == "static" and iface.get("ip"):
+        spec.append(f"ip={iface['ip']}")
+        if iface.get("gw"):
+            spec.append(f"gw={iface['gw']}")
+    if iface.get("ip6") == "dhcp":
+        spec.append("ip6=dhcp")
+    elif iface.get("ip6"):
+        spec.append(f"ip6={iface['ip6']}")
+        if iface.get("gw6"):
+            spec.append(f"gw6={iface['gw6']}")
+    return ",".join(spec)
+
+net0_key = ifaces[0].get("key", "net0") if ifaces else "net0"
+net0_spec = build_spec(ifaces[0]) if ifaces else ""
+extra = [f"{i.get('key')}={build_spec(i)}" for i in ifaces[1:] if i.get("key")]
+
+print("\t".join([
+    str(ct.get("name") or f"ct-{target}"),
+    str(unpriv),
+    str(cpu["recommended_cpu_cores"]),
+    str(ram["recommended_ram_mb"]),
+    str(swap["recommended_swap_mb"]),
+    str(disk_gb),
+    ns,
+    sd,
+    net0_key,
+    net0_spec,
+    ";".join(extra),
+]))
+PY
+) || { echo "[ERROR] CT $ctid not found in $json_file"; return 1; }
+
+  IFS=$'\t' read -r hostname unpriv rec_cpu rec_ram rec_swap disk_gb ns sd net0_key net0_spec extra_nets <<< "$meta"
+
+  local -a create_args=(
+    "--hostname" "$hostname"
+    "--cores" "$rec_cpu"
+    "--memory" "$rec_ram"
+    "--swap" "$rec_swap"
+    "--storage" "$STORAGE"
+    "--rootfs" "${STORAGE}:${disk_gb}"
+    "--unprivileged" "$unpriv"
+  )
+  [[ -n "$ns" ]] && create_args+=("--nameserver" "$ns")
+  [[ -n "$sd" ]] && create_args+=("--searchdomain" "$sd")
+  [[ -n "$net0_spec" ]] && create_args+=("--${net0_key}" "$net0_spec")
+
+  echo ""
+  echo "Will create CT $ctid ($hostname) from:"
+  echo "  Template     : $tmpl"
+  echo "  Rootfs       : ${STORAGE}:${disk_gb}G"
+  echo "  Specs        : cores=${rec_cpu}, mem=${rec_ram}MB, swap=${rec_swap}MB"
+  echo "  Unprivileged : ${unpriv}"
+  echo "  Net0         : ${net0_key}=${net0_spec:-none} (dns=${ns:-none})"
+  read -r -p "Create CT $ctid now? [y/N]: " ok
+  [[ "$ok" =~ ^[Yy]$ ]] || { echo "Aborted."; return 0; }
+
+  pct create "$ctid" "$tmpl" "${create_args[@]}"
+
+  if [[ -n "$extra_nets" ]]; then
+    IFS=';' read -ra extras <<< "$extra_nets"
+    for entry in "${extras[@]}"; do
+      local k="${entry%%=*}"
+      local v="${entry#*=}"
+      pct set "$ctid" "-${k}" "$v"
+    done
+  fi
+
+  read -r -p "Start CT $ctid now? [y/N]: " start_ans
+  if [[ "$start_ans" =~ ^[Yy]$ ]]; then
+    pct start "$ctid"
+  fi
+
+  echo "[OK] Created CT $ctid backbone from JSON."
+}
+
+prompt_json_path() {
+  local current_path="$1"
+  local prompt_label="$2"
+  local input_path
+  read -r -p "$prompt_label [$current_path]: " input_path
+  if [[ -n "$input_path" ]]; then
+    echo "$input_path"
+  else
+    echo "$current_path"
+  fi
+}
+
+interactive_menu() {
+  local json_file="$DEFAULT_JSON"
+  while true; do
+    echo ""
+    echo "=== LXC Tuner Menu (Plan: $json_file) ==="
+    echo "  1) Export LXC info to JSON"
+    echo "  2) Validate JSON & preview diff"
+    echo "  3) Apply changes from JSON"
+    echo "  4) View & edit JSON table (save to file)"
+    echo "  5) Restore LXC from JSON + backup"
+    echo "  6) Create LXC backbone from JSON + template"
+    echo "  7) Configure storage, paths & defaults"
+    echo "  8) Exit"
+    read -r -p "Choose an option [1-8]: " choice
+
+    case "$choice" in
+      1)
+        configure_settings 0
+        json_file=$(prompt_json_path "$json_file" "Output JSON path")
+        export_json "$json_file"
+        ;;
+      2)
+        json_file=$(prompt_json_path "$json_file" "JSON file to validate")
+        preview_json "$json_file" || true
+        ;;
+      3)
+        json_file=$(prompt_json_path "$json_file" "JSON file to apply")
+        apply_json "$json_file" || true
+        ;;
+      4)
+        json_file=$(prompt_json_path "$json_file" "JSON file to view/edit")
+        edit_json_table "$json_file" || true
+        ;;
+      5)
+        json_file=$(prompt_json_path "$json_file" "JSON file to restore from")
+        restore_from_json "$json_file" || true
+        ;;
+      6)
+        json_file=$(prompt_json_path "$json_file" "JSON file to create backbone from")
+        create_from_json "$json_file" || true
+        ;;
+      7)
+        configure_settings 1
+        json_file="$DEFAULT_JSON"
+        ;;
+      8) exit 0 ;;
+      *) echo "Invalid option." ;;
+    esac
+  done
+}
+
+interactive_menu

@@ -1,0 +1,217 @@
+{
+  "version": 2,
+  "storage": "local-lvm",
+  "buffer_gb": 10,
+  "containers": [
+    {
+      "id": 101,
+      "name": "Media-Server",
+      "status": "running",
+      "unprivileged": 1,
+      "storage": "local-lvm",
+      "lv_name": "vm-101-disk-0",
+      "cpu": {
+        "actual_cpu_cores": 8,
+        "recommended_cpu_cores": 8
+      },
+      "ram": {
+        "actual_ram_mb": 6144,
+        "recommended_ram_mb": 6144
+      },
+      "swap": {
+        "actual_swap_mb": 10240,
+        "recommended_swap_mb": 10240
+      },
+      "disk": {
+        "actual_disk_gb": 100,
+        "actual_disk_used_gb": 69.3,
+        "recommended_disk_gb": 80
+      },
+      "network": {
+        "nameserver": null,
+        "searchdomain": null,
+        "interfaces": []
+      }
+    },
+    {
+      "id": 107,
+      "name": "utilites",
+      "status": "running",
+      "unprivileged": 1,
+      "storage": "local-lvm",
+      "lv_name": "vm-107-disk-0",
+      "cpu": {
+        "actual_cpu_cores": 4,
+        "recommended_cpu_cores": 4
+      },
+      "ram": {
+        "actual_ram_mb": 6144,
+        "recommended_ram_mb": 6144
+      },
+      "swap": {
+        "actual_swap_mb": 4096,
+        "recommended_swap_mb": 4096
+      },
+      "disk": {
+        "actual_disk_gb": 100,
+        "actual_disk_used_gb": 23.2,
+        "recommended_disk_gb": 34
+      },
+      "network": {
+        "nameserver": null,
+        "searchdomain": null,
+        "interfaces": []
+      }
+    },
+    {
+      "id": 104,
+      "name": "frigate-nvr",
+      "status": "running",
+      "unprivileged": 1,
+      "storage": "local-lvm",
+      "lv_name": "vm-104-disk-1",
+      "cpu": {
+        "actual_cpu_cores": 4,
+        "recommended_cpu_cores": 4
+      },
+      "ram": {
+        "actual_ram_mb": 4098,
+        "recommended_ram_mb": 4098
+      },
+      "swap": {
+        "actual_swap_mb": 2048,
+        "recommended_swap_mb": 2048
+      },
+      "disk": {
+        "actual_disk_gb": 30,
+        "actual_disk_used_gb": 26.7,
+        "recommended_disk_gb": 37
+      },
+      "network": {
+        "nameserver": null,
+        "searchdomain": null,
+        "interfaces": []
+      }
+    },
+    {
+      "id": 200,
+      "name": "dev",
+      "status": "stopped",
+      "unprivileged": 1,
+      "storage": "local-lvm",
+      "lv_name": "vm-200-disk-1",
+      "cpu": {
+        "actual_cpu_cores": 4,
+        "recommended_cpu_cores": 4
+      },
+      "ram": {
+        "actual_ram_mb": 6144,
+        "recommended_ram_mb": 6144
+      },
+      "swap": {
+        "actual_swap_mb": 2048,
+        "recommended_swap_mb": 2048
+      },
+      "disk": {
+        "actual_disk_gb": 24,
+        "actual_disk_used_gb": null,
+        "recommended_disk_gb": 24
+      },
+      "network": {
+        "nameserver": null,
+        "searchdomain": null,
+        "interfaces": []
+      }
+    },
+    {
+      "id": 103,
+      "name": "file-server",
+      "status": "running",
+      "unprivileged": 1,
+      "storage": "local-lvm",
+      "lv_name": "vm-103-disk-0",
+      "cpu": {
+        "actual_cpu_cores": 4,
+        "recommended_cpu_cores": 4
+      },
+      "ram": {
+        "actual_ram_mb": 4096,
+        "recommended_ram_mb": 4096
+      },
+      "swap": {
+        "actual_swap_mb": 1024,
+        "recommended_swap_mb": 1024
+      },
+      "disk": {
+        "actual_disk_gb": 20,
+        "actual_disk_used_gb": 6.9,
+        "recommended_disk_gb": 17
+      },
+      "network": {
+        "nameserver": null,
+        "searchdomain": null,
+        "interfaces": []
+      }
+    },
+    {
+      "id": 102,
+      "name": "adguard",
+      "status": "running",
+      "unprivileged": 1,
+      "storage": "local-lvm",
+      "lv_name": "vm-102-disk-0",
+      "cpu": {
+        "actual_cpu_cores": 2,
+        "recommended_cpu_cores": 2
+      },
+      "ram": {
+        "actual_ram_mb": 1024,
+        "recommended_ram_mb": 1024
+      },
+      "swap": {
+        "actual_swap_mb": 512,
+        "recommended_swap_mb": 512
+      },
+      "disk": {
+        "actual_disk_gb": 17,
+        "actual_disk_used_gb": 6.8,
+        "recommended_disk_gb": 17
+      },
+      "network": {
+        "nameserver": null,
+        "searchdomain": null,
+        "interfaces": []
+      }
+    },
+    {
+      "id": 108,
+      "name": "nginx-proxy-manger",
+      "status": "running",
+      "unprivileged": 1,
+      "storage": "local-lvm",
+      "lv_name": "vm-108-disk-0",
+      "cpu": {
+        "actual_cpu_cores": 3,
+        "recommended_cpu_cores": 3
+      },
+      "ram": {
+        "actual_ram_mb": 2048,
+        "recommended_ram_mb": 2048
+      },
+      "swap": {
+        "actual_swap_mb": 512,
+        "recommended_swap_mb": 512
+      },
+      "disk": {
+        "actual_disk_gb": 15,
+        "actual_disk_used_gb": 4.3,
+        "recommended_disk_gb": 15
+      },
+      "network": {
+        "nameserver": null,
+        "searchdomain": null,
+        "interfaces": []
+      }
+    }
+  ]
+}
