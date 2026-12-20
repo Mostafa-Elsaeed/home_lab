@@ -155,61 +155,73 @@ import json, re, sys
 (out_path, ctid, name, status, storage, lv_name,
  cores, mem, swap, disk_gb, disk_used_gb, rec_disk_gb) = sys.argv[1:]
 
-conf_text = sys.stdin.read()
+conf_text = sys.stdin.read().replace("\r\n", "\n").replace("\r", "\n")
 
 nameserver = None
 searchdomain = None
 unprivileged = 1
 interfaces = []
 
+net_re = re.compile(r"^\s*(net\d+)\s*:\s*(.+)$")
+
 for line in conf_text.splitlines():
-    if line.startswith("nameserver:"):
-        val = line.split(":", 1)[1].strip()
+    stripped = line.strip()
+    if not stripped:
+        continue
+
+    if stripped.startswith("nameserver:"):
+        val = stripped.split(":", 1)[1].strip()
         nameserver = val or None
-    elif line.startswith("searchdomain:"):
-        val = line.split(":", 1)[1].strip()
+    elif stripped.startswith("searchdomain:"):
+        val = stripped.split(":", 1)[1].strip()
         searchdomain = val or None
-    elif line.startswith("unprivileged:"):
-        val = line.split(":", 1)[1].strip()
+    elif stripped.startswith("unprivileged:"):
+        val = stripped.split(":", 1)[1].strip()
         if val.isdigit():
             unprivileged = int(val)
-    elif re.match(r"^net\d+:", line):
-        key, spec = line.split(":", 1)
-        spec = spec.strip()
-        parts = {}
-        for item in spec.split(","):
-            if "=" in item:
-                k, v = item.split("=", 1)
-                parts[k.strip()] = v.strip()
+    else:
+        m = net_re.match(line)
+        if m:
+            key, spec = m.group(1), m.group(2).strip()
+            parts = {}
+            for item in spec.split(","):
+                item = item.strip()
+                if "=" in item:
+                    k, v = item.split("=", 1)
+                    parts[k.strip()] = v.strip()
 
-        ip_val = parts.get("ip")
-        ip6_val = parts.get("ip6")
-        if ip_val == "dhcp":
-            mode = "dhcp"
-        elif ip_val:
-            mode = "static"
-        elif ip6_val == "dhcp":
-            mode = "dhcp6"
-        else:
-            mode = "none"
+            ip_val = parts.get("ip")
+            ip6_val = parts.get("ip6")
+            if ip_val == "dhcp":
+                mode = "dhcp"
+            elif ip_val:
+                mode = "static"
+            elif ip6_val == "dhcp":
+                mode = "dhcp6"
+            elif ip6_val:
+                mode = "static6"
+            else:
+                mode = "none"
 
-        tag_val = int(parts["tag"]) if "tag" in parts and parts["tag"].isdigit() else None
-        fw_val = int(parts["firewall"]) if "firewall" in parts and parts["firewall"].isdigit() else 0
+            tag_val = int(parts["tag"]) if parts.get("tag", "").isdigit() else None
+            fw_val = int(parts["firewall"]) if parts.get("firewall", "").isdigit() else 0
 
-        interfaces.append({
-            "key": key.strip(),
-            "name": parts.get("name"),
-            "bridge": parts.get("bridge"),
-            "hwaddr": parts.get("hwaddr"),
-            "mode": mode,
-            "ip": ip_val,
-            "gw": parts.get("gw"),
-            "ip6": ip6_val,
-            "gw6": parts.get("gw6"),
-            "tag": tag_val,
-            "firewall": fw_val,
-            "raw": spec,
-        })
+            interfaces.append({
+                "key": key,
+                "name": parts.get("name"),
+                "bridge": parts.get("bridge"),
+                "hwaddr": parts.get("hwaddr"),
+                "mode": mode,
+                "ip": ip_val,
+                "gw": parts.get("gw"),
+                "ip6": ip6_val,
+                "gw6": parts.get("gw6"),
+                "tag": tag_val,
+                "firewall": fw_val,
+                "raw": spec,
+            })
+
+interfaces.sort(key=lambda x: int(re.sub(r"\D", "", x["key"]) or 0))
 
 record = {
     "id": int(ctid),
@@ -387,7 +399,7 @@ for idx, c in enumerate(data["containers"]):
                 print(f"[ERROR] CT {ctid}: network.interfaces[{i}].key must match net<N>.", file=sys.stderr)
                 sys.exit(1)
             mode = iface.get("mode", "static")
-            if mode not in ("dhcp", "static", "dhcp6", "none"):
+            if mode not in ("dhcp", "static", "dhcp6", "static6", "none"):
                 print(f"[ERROR] CT {ctid}: invalid network mode '{mode}'.", file=sys.stderr)
                 sys.exit(1)
 
