@@ -23,6 +23,14 @@ json_escape() {
   printf '%s' "$s"
 }
 
+json_str_or_null() {
+  if [[ -z "$1" ]]; then
+    printf 'null'
+  else
+    printf '"%s"' "$(json_escape "$1")"
+  fi
+}
+
 prompt_val() {
   local label="$1"
   local current="$2"
@@ -98,37 +106,17 @@ preflight_apply() {
   mkdir -p "$BACKUP_DIR" "$CONF_BAK_DIR"
 }
 
-# Extracts a single container object from a JSON file using awk (no Python/jq).
+# Extracts the single-line JSON object for target_ctid from containers array.
 json_get_ct_block() {
   local json_file="$1" target_ctid="$2"
   awk -v target="$target_ctid" '
-    BEGIN { in_ct=0; depth=0; found=0; buf="" }
-    /"id"[[:space:]]*:[[:space:]]*/ {
-      if (in_ct == 0) {
-        # lookahead buffer not used; handle via line-based object capture below
-      }
-    }
-    {
+    $0 ~ ("\"id\"[[:space:]]*:[[:space:]]*" target "([[:space:]]*,|[[:space:]]*\\})") {
       line = $0
-      if (in_ct == 0 && line ~ /^[[:space:]]*\{[[:space:]]*$/) {
-        in_ct = 1; depth = 1; buf = line "\n"; next
-      }
-      if (in_ct == 1) {
-        buf = buf line "\n"
-        tmp = line
-        opens = gsub(/\{/, "{", tmp)
-        tmp = line
-        closes = gsub(/\}/, "}", tmp)
-        depth += opens - closes
-        if (depth <= 0) {
-          if (buf ~ ("\"id\"[[:space:]]*:[[:space:]]*" target "([[:space:]]*,|[[:space:]]*$)")) {
-            printf "%s", buf
-            found = 1
-            exit 0
-          }
-          in_ct = 0; depth = 0; buf = ""
-        }
-      }
+      sub(/^[[:space:]]+/, "", line)
+      sub(/,[[:space:]]*$/, "", line)
+      print line
+      found = 1
+      exit 0
     }
     END { if (!found) exit 1 }
   ' "$json_file"
@@ -137,13 +125,13 @@ json_get_ct_block() {
 json_field_num_or_null() {
   local block="$1" key="$2"
   awk -v k="$key" '
-    $0 ~ ("\"" k "\"[[:space:]]*:[[:space:]]*") {
-      line = $0
-      sub(/^[^:]*:[[:space:]]*/, "", line)
-      sub(/,[[:space:]]*$/, "", line)
-      gsub(/^[[:space:]]+|[[:space:]]+$/, "", line)
-      if (line == "null") print "null"; else print line + 0
-      exit
+    {
+      if (match($0, "\"" k "\"[[:space:]]*:[[:space:]]*(null|-?[0-9]+(\\.[0-9]+)?)", m)) {
+        val = m[0]
+        sub(/^[^:]*:[[:space:]]*/, "", val)
+        print val
+        exit
+      }
     }
   ' <<< "$block"
 }
@@ -151,13 +139,15 @@ json_field_num_or_null() {
 json_field_str() {
   local block="$1" key="$2"
   awk -v k="$key" '
-    $0 ~ ("\"" k "\"[[:space:]]*:[[:space:]]*") {
-      line = $0
-      sub(/^[^:]*:[[:space:]]*"/, "", line)
-      sub(/"[[:space:]]*,?[[:space:]]*$/, "", line)
-      gsub(/\\"/, "\"", line)
-      print line
-      exit
+    {
+      if (match($0, "\"" k "\"[[:space:]]*:[[:space:]]*\"([^\"]*)\"", m)) {
+        val = m[0]
+        sub(/^[^:]*:[[:space:]]*"/, "", val)
+        sub(/"$/, "", val)
+        gsub(/\\"/, "\"", val)
+        print val
+        exit
+      }
     }
   ' <<< "$block"
 }
@@ -165,17 +155,15 @@ json_field_str() {
 json_list_ctids_sorted() {
   local json_file="$1"
   awk '
-    BEGIN { id=""; disk=-1 }
     /"id"[[:space:]]*:[[:space:]]*[0-9]+/ {
-      line=$0; sub(/.*"id"[[:space:]]*:[[:space:]]*/, "", line); sub(/[^0-9].*/, "", line)
-      id=line+0; disk=-1
-    }
-    /"actual_disk_gb"[[:space:]]*:[[:space:]]*[0-9]+/ {
-      line=$0; sub(/.*"actual_disk_gb"[[:space:]]*:[[:space:]]*/, "", line); sub(/[^0-9].*/, "", line)
-      disk=line+0
-    }
-    /^[[:space:]]*\}[[:space:]]*,?[[:space:]]*$/ {
-      if (id != "") { printf "%d\t%d\n", disk, id; id=""; disk=-1 }
+      id = -1; disk = -1
+      if (match($0, /"id"[[:space:]]*:[[:space:]]*[0-9]+/, m)) {
+        s = m[0]; sub(/^[^:]*:[[:space:]]*/, "", s); id = s + 0
+      }
+      if (match($0, /"actual_disk_gb"[[:space:]]*:[[:space:]]*[0-9]+/, m)) {
+        s = m[0]; sub(/^[^:]*:[[:space:]]*/, "", s); disk = s + 0
+      }
+      if (id >= 0) printf "%d\t%d\n", disk, id
     }
   ' "$json_file" | sort -t$'\t' -k1,1nr -k2,2n | cut -f2
 }
@@ -253,10 +241,6 @@ build_interfaces_json() {
     local tag_json="null"
     [[ "$tag" =~ ^[0-9]+$ ]] && tag_json="$tag"
     [[ "$firewall" =~ ^[0-9]+$ ]] || firewall="0"
-
-    json_str_or_null() {
-      if [[ -z "$1" ]]; then printf 'null'; else printf '"%s"' "$(json_escape "$1")"; fi
-    }
 
     local obj
     obj=$(printf '{"key":"%s","name":%s,"bridge":%s,"hwaddr":%s,"mode":"%s","ip":%s,"gw":%s,"ip6":%s,"gw6":%s,"tag":%s,"firewall":%s,"raw":"%s"}' \
@@ -350,38 +334,21 @@ export_json() {
     local ifaces_json
     ifaces_json=$(build_interfaces_json "$conf")
 
-    cat <<EOF >> "$tmp_records"
-${sort_disk}	${ctid}	    {
-      "id": ${ctid},
-      "name": "$(json_escape "$hostname")",
-      "status": "$(json_escape "$status")",
-      "unprivileged": ${unpriv},
-      "storage": "$(json_escape "$vol_storage")",
-      "lv_name": "$(json_escape "$lv_name")",
-      "cpu": {
-        "actual_cpu_cores": ${cores},
-        "recommended_cpu_cores": ${cores}
-      },
-      "ram": {
-        "actual_ram_mb": ${mem},
-        "recommended_ram_mb": ${mem}
-      },
-      "swap": {
-        "actual_swap_mb": ${swap},
-        "recommended_swap_mb": ${swap}
-      },
-      "disk": {
-        "actual_disk_gb": ${disk_gb},
-        "actual_disk_used_gb": ${disk_used_gb},
-        "recommended_disk_gb": ${rec_disk_gb}
-      },
-      "network": {
-        "nameserver": ${ns_json},
-        "searchdomain": ${sd_json},
-        "interfaces": ${ifaces_json}
-      }
-    }
-EOF
+    local ct_json
+    ct_json=$(printf '{"id":%s,"name":"%s","status":"%s","unprivileged":%s,"storage":"%s","lv_name":"%s","cpu":{"actual_cpu_cores":%s,"recommended_cpu_cores":%s},"ram":{"actual_ram_mb":%s,"recommended_ram_mb":%s},"swap":{"actual_swap_mb":%s,"recommended_swap_mb":%s},"disk":{"actual_disk_gb":%s,"actual_disk_used_gb":%s,"recommended_disk_gb":%s},"network":{"nameserver":%s,"searchdomain":%s,"interfaces":%s}}' \
+      "$ctid" \
+      "$(json_escape "$hostname")" \
+      "$(json_escape "$status")" \
+      "$unpriv" \
+      "$(json_escape "$vol_storage")" \
+      "$(json_escape "$lv_name")" \
+      "$cores" "$cores" \
+      "$mem" "$mem" \
+      "$swap" "$swap" \
+      "$disk_gb" "$disk_used_gb" "$rec_disk_gb" \
+      "$ns_json" "$sd_json" "$ifaces_json")
+
+    printf '%s\t%s\t%s\n' "$sort_disk" "$ctid" "$ct_json" >> "$tmp_records"
   done < <(pct list | awk 'NR>1 {print $1, $2}')
 
   {
@@ -391,19 +358,18 @@ EOF
     echo "  \"buffer_gb\": ${BUFFER_GB},"
     echo "  \"containers\": ["
 
-    local total_lines first_ct=1
-    mapfile -t sorted_rows < <(sort -t$'\t' -k1,1nr -k2,2n "$tmp_records")
-    local row
-    for row in "${sorted_rows[@]}"; do
-      local body
-      body=$(cut -f3- <<< "$row")
+    local first_ct=1 row body
+    while IFS= read -r row; do
+      body="${row#*	}"
+      body="${body#*	}"
       if (( first_ct == 1 )); then
         first_ct=0
       else
         echo ","
       fi
-      printf '%s' "$body"
-    done
+      printf '    %s' "$body"
+    done < <(sort -t$'\t' -k1,1nr -k2,2n "$tmp_records")
+
     echo ""
     echo "  ]"
     echo "}"
@@ -462,35 +428,12 @@ preview_json() {
 set_ct_json_field() {
   local file="$1" ctid="$2" key="$3" new_val="$4"
   awk -v target="$ctid" -v key="$key" -v val="$new_val" '
-    BEGIN { in_ct=0; depth=0; target_ct=0 }
     {
-      line=$0
-      if (in_ct == 0 && line ~ /^[[:space:]]*\{[[:space:]]*$/) {
-        in_ct=1; depth=1; buf=line; next
+      if ($0 ~ ("\"id\"[[:space:]]*:[[:space:]]*" target "([[:space:]]*,|[[:space:]]*\\})")) {
+        pat = "\"" key "\"[[:space:]]*:[[:space:]]*(null|-?[0-9]+(\\.[0-9]+)?)"
+        sub(pat, "\"" key "\": " val)
       }
-      if (in_ct == 1) {
-        buf = buf "\n" line
-        t=line; o=gsub(/\{/,"{",t); t=line; c=gsub(/\}/,"}",t)
-        depth += o - c
-        if (depth <= 0) {
-          if (buf ~ ("\"id\"[[:space:]]*:[[:space:]]*" target "([[:space:]]*,|[[:space:]]*$)")) {
-            n = split(buf, lines, "\n")
-            for (i=1; i<=n; i++) {
-              if (lines[i] ~ ("\"" key "\"[[:space:]]*:")) {
-                has_comma = (lines[i] ~ /,[[:space:]]*$/) ? "," : ""
-                sub(/:[[:space:]]*[^,[:space:]]+/, ": " val, lines[i])
-                if (has_comma != "" && lines[i] !~ /,[[:space:]]*$/) lines[i] = lines[i] ","
-              }
-              print lines[i]
-            }
-          } else {
-            print buf
-          }
-          in_ct=0; depth=0; buf=""
-        }
-        next
-      }
-      print line
+      print
     }
   ' "$file" > "${file}.tmp" && mv "${file}.tmp" "$file"
 }
