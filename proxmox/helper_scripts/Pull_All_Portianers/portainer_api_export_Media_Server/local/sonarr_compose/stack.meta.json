@@ -1,0 +1,46 @@
+{
+  "Id": 11,
+  "Name": "sonarr_compose",
+  "Type": 2,
+  "EndpointId": 3,
+  "SwarmId": "",
+  "EntryPoint": "docker-compose.yml",
+  "Env": [],
+  "ResourceControl": {
+    "Id": 8,
+    "ResourceId": "3_sonarr_compose",
+    "SubResourceIds": [],
+    "Type": 6,
+    "UserAccesses": [],
+    "TeamAccesses": [],
+    "Public": false,
+    "AdministratorsOnly": true,
+    "System": false
+  },
+  "Status": 1,
+  "DeploymentStartStatus": 1,
+  "ProjectPath": "/data/compose/11",
+  "CreationDate": 1778848015,
+  "CreatedBy": "",
+  "UpdateDate": 1796479385,
+  "UpdatedBy": "walas",
+  "AdditionalFiles": null,
+  "AutoUpdate": null,
+  "Option": {
+    "Prune": false,
+    "HelmAtomic": false
+  },
+  "GitConfig": null,
+  "FromAppTemplate": false,
+  "Namespace": "",
+  "DeploymentStatus": [
+    {
+      "Status": 3,
+      "Time": 1796479385
+    },
+    {
+      "Status": 1,
+      "Time": 1796479439
+    }
+  ]
+}

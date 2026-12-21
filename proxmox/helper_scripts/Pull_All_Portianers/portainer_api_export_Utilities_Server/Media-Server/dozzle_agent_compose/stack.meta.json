@@ -1,0 +1,46 @@
+{
+  "Id": 28,
+  "Name": "dozzle_agent_compose",
+  "Type": 2,
+  "EndpointId": 4,
+  "SwarmId": "",
+  "EntryPoint": "docker-compose.yml",
+  "Env": [],
+  "ResourceControl": {
+    "Id": 28,
+    "ResourceId": "4_dozzle_agent_compose",
+    "SubResourceIds": [],
+    "Type": 6,
+    "UserAccesses": [],
+    "TeamAccesses": [],
+    "Public": false,
+    "AdministratorsOnly": true,
+    "System": false
+  },
+  "Status": 1,
+  "DeploymentStartStatus": 1,
+  "ProjectPath": "/data/compose/28",
+  "CreationDate": 1797422565,
+  "CreatedBy": "walas",
+  "UpdateDate": 1797595238,
+  "UpdatedBy": "walas",
+  "AdditionalFiles": null,
+  "AutoUpdate": null,
+  "Option": {
+    "Prune": false,
+    "HelmAtomic": false
+  },
+  "GitConfig": null,
+  "FromAppTemplate": false,
+  "Namespace": "",
+  "DeploymentStatus": [
+    {
+      "Status": 3,
+      "Time": 1797595238
+    },
+    {
+      "Status": 1,
+      "Time": 1797595252
+    }
+  ]
+}

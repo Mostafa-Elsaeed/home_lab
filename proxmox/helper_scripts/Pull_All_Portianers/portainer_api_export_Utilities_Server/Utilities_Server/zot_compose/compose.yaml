@@ -1,0 +1,10 @@
+services:
+  zot:
+    image: ghcr.io/project-zot/zot-linux-amd64:latest
+    container_name: zot-registry
+    restart: always
+    ports:
+      - "5000:5000"
+    volumes:
+      - /root/docker-apps/zot/config.json:/etc/zot/config.json:ro
+      - /root/docker-apps/zot/data:/var/lib/registry

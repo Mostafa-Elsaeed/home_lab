@@ -1,0 +1,44 @@
+{
+  "Id": 20,
+  "Name": "staaash_compose",
+  "Type": 2,
+  "EndpointId": 4,
+  "SwarmId": "",
+  "EntryPoint": "docker-compose.yml",
+  "Env": [],
+  "ResourceControl": {
+    "Id": 20,
+    "ResourceId": "4_staaash_compose",
+    "SubResourceIds": [],
+    "Type": 6,
+    "UserAccesses": [],
+    "TeamAccesses": [],
+    "Public": false,
+    "AdministratorsOnly": true,
+    "System": false
+  },
+  "Status": 4,
+  "DeploymentStartStatus": 0,
+  "ProjectPath": "/data/compose/20",
+  "CreationDate": 1796564557,
+  "CreatedBy": "walas",
+  "UpdateDate": 0,
+  "UpdatedBy": "",
+  "AdditionalFiles": null,
+  "AutoUpdate": null,
+  "Option": null,
+  "GitConfig": null,
+  "FromAppTemplate": false,
+  "Namespace": "",
+  "DeploymentStatus": [
+    {
+      "Status": 3,
+      "Time": 1796564557
+    },
+    {
+      "Status": 4,
+      "Time": 1796564709,
+      "Message": "failed to deploy a stack: compose up operation failed: failed commit on ref \"layer-sha256:1645cfdb7f22bb45b94c477d850ed2fb947bda5163ca44bc35fc5c51c9906cc5\": commit failed: failed to perform sync: sync /var/lib/containerd/io.containerd.content.v1.content/ingest/882a26dbffa23982488522b54258b56866198f8f426b2d584039cb0c5bbac7a9/data: no space left on device"
+    }
+  ]
+}

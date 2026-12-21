@@ -1,0 +1,12 @@
+services:
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: cloudflared
+    restart: unless-stopped
+    network_mode: host
+    command: tunnel --no-autoupdate --protocol http2 run --token eyJhIjoiNmNjZDRlNTU1MDIwMTY2NDU2MTMyNGYwNjAwZDM3ZjQiLCJ0IjoiOGY5ODY2YzAtN2U3ZS00NmMzLTg3YWUtYTRmNjMwNDFkM2NjIiwicyI6Ik5qUTRNems0WTJJdE9URXdNeTAwTURZMkxXSmhNR0V0TkRWaU1qVXpNRGsyT1RJMiJ9
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "3"

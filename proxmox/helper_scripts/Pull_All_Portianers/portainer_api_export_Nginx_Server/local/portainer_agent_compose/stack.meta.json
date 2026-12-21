@@ -1,0 +1,43 @@
+{
+  "Id": 7,
+  "Name": "portainer_agent_compose",
+  "Type": 2,
+  "EndpointId": 3,
+  "SwarmId": "",
+  "EntryPoint": "docker-compose.yml",
+  "Env": [],
+  "ResourceControl": {
+    "Id": 7,
+    "ResourceId": "3_portainer_agent_compose",
+    "SubResourceIds": [],
+    "Type": 6,
+    "UserAccesses": [],
+    "TeamAccesses": [],
+    "Public": false,
+    "AdministratorsOnly": true,
+    "System": false
+  },
+  "Status": 1,
+  "DeploymentStartStatus": 0,
+  "ProjectPath": "/data/compose/7",
+  "CreationDate": 1796030043,
+  "CreatedBy": "walas",
+  "UpdateDate": 0,
+  "UpdatedBy": "",
+  "AdditionalFiles": null,
+  "AutoUpdate": null,
+  "Option": null,
+  "GitConfig": null,
+  "FromAppTemplate": false,
+  "Namespace": "",
+  "DeploymentStatus": [
+    {
+      "Status": 3,
+      "Time": 1796030043
+    },
+    {
+      "Status": 1,
+      "Time": 1796030122
+    }
+  ]
+}

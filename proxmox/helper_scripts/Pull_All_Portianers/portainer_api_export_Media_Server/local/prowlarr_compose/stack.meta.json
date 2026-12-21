@@ -1,0 +1,33 @@
+{
+  "Id": 9,
+  "Name": "prowlarr_compose",
+  "Type": 2,
+  "EndpointId": 3,
+  "SwarmId": "",
+  "EntryPoint": "docker-compose.yml",
+  "Env": [],
+  "ResourceControl": {
+    "Id": 6,
+    "ResourceId": "3_prowlarr_compose",
+    "SubResourceIds": [],
+    "Type": 6,
+    "UserAccesses": [],
+    "TeamAccesses": [],
+    "Public": false,
+    "AdministratorsOnly": true,
+    "System": false
+  },
+  "Status": 1,
+  "DeploymentStartStatus": 0,
+  "ProjectPath": "/data/compose/9",
+  "CreationDate": 1778846293,
+  "CreatedBy": "",
+  "UpdateDate": 0,
+  "UpdatedBy": "",
+  "AdditionalFiles": null,
+  "AutoUpdate": null,
+  "Option": null,
+  "GitConfig": null,
+  "FromAppTemplate": false,
+  "Namespace": ""
+}

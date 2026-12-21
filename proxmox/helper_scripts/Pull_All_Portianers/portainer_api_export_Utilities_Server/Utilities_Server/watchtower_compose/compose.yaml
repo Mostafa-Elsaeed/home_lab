@@ -1,0 +1,16 @@
+services:
+  watchtower:
+    image: containrrr/watchtower:latest
+    container_name: watchtower
+    restart: "no"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    command:
+      - --cleanup
+      - --include-stopped
+      - --run-once
+    environment:
+      TZ: Africa/Cairo
+      DOCKER_API_VERSION: "1.40"
+      WATCHTOWER_ROLLING_RESTART: "true"
+      

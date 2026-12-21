@@ -1,0 +1,69 @@
+services:
+  mongo:
+    image: mongo:8.0
+    container_name: komodo-mongo
+    restart: unless-stopped
+    command: --quiet --wiredTigerCacheSizeGB 0.25
+    volumes:
+      - /root/docker-apps/komodo/data/mongo:/data/db
+      - /root/docker-apps/komodo/data/mongo-config:/data/configdb
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${KOMODO_DATABASE_USERNAME:-komodo}
+      MONGO_INITDB_ROOT_PASSWORD: ${KOMODO_DATABASE_PASSWORD}
+      TZ: ${TZ:-Africa/Cairo}
+    networks:
+      - komodo-net
+
+  core:
+    image: ghcr.io/moghtech/komodo-core:${COMPOSE_KOMODO_IMAGE_TAG:-latest}
+    container_name: komodo-core
+    restart: unless-stopped
+    depends_on:
+      - mongo
+    ports:
+      - "${KOMODO_PORT:-9120}:9120"
+    volumes:
+      - /root/docker-apps/komodo/data/syncs:/syncs
+      - /root/docker-apps/komodo/backups:/backups
+    environment:
+      TZ: ${TZ:-Africa/Cairo}
+      KOMODO_HOST: ${KOMODO_HOST}
+      KOMODO_TITLE: ${KOMODO_TITLE:-Komodo}
+      KOMODO_DATABASE_ADDRESS: mongo:27017
+      KOMODO_DATABASE_USERNAME: ${KOMODO_DATABASE_USERNAME:-komodo}
+      KOMODO_DATABASE_PASSWORD: ${KOMODO_DATABASE_PASSWORD}
+      KOMODO_PASSKEY: ${KOMODO_PASSKEY}
+      KOMODO_FIRST_SERVER: https://periphery:8120
+      KOMODO_FIRST_SERVER_NAME: ${KOMODO_FIRST_SERVER_NAME:-Local}
+      KOMODO_LOCAL_AUTH: "true"
+      KOMODO_INIT_ADMIN_USERNAME: ${KOMODO_INIT_ADMIN_USERNAME:-admin}
+      KOMODO_INIT_ADMIN_PASSWORD: ${KOMODO_INIT_ADMIN_PASSWORD}
+      KOMODO_WEBHOOK_SECRET: ${KOMODO_WEBHOOK_SECRET}
+      KOMODO_JWT_SECRET: ${KOMODO_JWT_SECRET}
+      KOMODO_DISABLE_USER_REGISTRATION: "true"
+    networks:
+      - komodo-net
+
+  periphery:
+    image: ghcr.io/moghtech/komodo-periphery:${COMPOSE_KOMODO_IMAGE_TAG:-latest}
+    container_name: komodo-periphery
+    restart: unless-stopped
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /proc:/proc
+      - /root/docker-apps/komodo/stacks:/etc/komodo
+    environment:
+      TZ: ${TZ:-Africa/Cairo}
+      PERIPHERY_ROOT_DIRECTORY: /etc/komodo
+      PERIPHERY_CORE_ADDRESS: ws://core:9120
+      PERIPHERY_CONNECT_AS: ${KOMODO_FIRST_SERVER_NAME:-Local}
+      PERIPHERY_PASSKEYS: ${KOMODO_PASSKEY}
+      PERIPHERY_DISABLE_TERMINALS: "false"
+      PERIPHERY_INCLUDE_DISK_MOUNTS: /etc/hostname
+    networks:
+      - komodo-net
+
+networks:
+  komodo-net:
+    name: komodo-net
+    driver: bridge

@@ -1,0 +1,33 @@
+{
+  "Id": 13,
+  "Name": "deluge_compose",
+  "Type": 2,
+  "EndpointId": 3,
+  "SwarmId": "",
+  "EntryPoint": "docker-compose.yml",
+  "Env": [],
+  "ResourceControl": {
+    "Id": 10,
+    "ResourceId": "3_deluge_compose",
+    "SubResourceIds": [],
+    "Type": 6,
+    "UserAccesses": [],
+    "TeamAccesses": [],
+    "Public": false,
+    "AdministratorsOnly": true,
+    "System": false
+  },
+  "Status": 1,
+  "DeploymentStartStatus": 0,
+  "ProjectPath": "/data/compose/13",
+  "CreationDate": 1778848144,
+  "CreatedBy": "",
+  "UpdateDate": 0,
+  "UpdatedBy": "",
+  "AdditionalFiles": null,
+  "AutoUpdate": null,
+  "Option": null,
+  "GitConfig": null,
+  "FromAppTemplate": false,
+  "Namespace": ""
+}

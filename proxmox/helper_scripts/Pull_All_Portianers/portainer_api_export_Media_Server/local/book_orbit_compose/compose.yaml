@@ -1,0 +1,59 @@
+name: bookorbit
+
+services:
+  app:
+    container_name: bookorbit-app
+    image: ghcr.io/bookorbit/bookorbit:latest
+    restart: unless-stopped
+    init: true
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      APP_URL: http://192.168.1.250:3000
+      CLIENT_URL: http://192.168.1.250:3000
+      TZ: Africa/Cairo
+      PUID: "1000"
+      PGID: "1000"
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: bookorbit
+      POSTGRES_PASSWORD: CHANGE_ME_STRONG_DB_PASSWORD
+      POSTGRES_DB: bookorbit
+      JWT_SECRET: CHANGE_ME_LONG_RANDOM_JWT_SECRET
+      SETUP_BOOTSTRAP_TOKEN: CHANGE_ME_SETUP_BOOTSTRAP_TOKEN
+      BOOK_REQUEST_ENCRYPTION_KEY: c3365c5ca88761e3f430f8e2194954634449f495439357533a387edfe5146441
+    volumes:
+      - /mnt/HDD/Media/Books:/books
+      - /home/apps_data/deluge/downloads:/downloads
+      - /home/apps_data/bookorbit/app:/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - main_network
+
+  postgres:
+    container_name: bookorbit-db
+    image: pgvector/pgvector:pg18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: bookorbit
+      POSTGRES_PASSWORD: CHANGE_ME_STRONG_DB_PASSWORD
+      POSTGRES_DB: bookorbit
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - /home/apps_data/bookorbit/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bookorbit -d bookorbit"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks:
+      - main_network
+
+networks:
+  main_network:
+    external: true

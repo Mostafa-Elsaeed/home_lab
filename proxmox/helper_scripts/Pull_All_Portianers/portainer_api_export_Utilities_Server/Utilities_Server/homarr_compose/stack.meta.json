@@ -1,0 +1,46 @@
+{
+  "Id": 5,
+  "Name": "homarr_compose",
+  "Type": 2,
+  "EndpointId": 3,
+  "SwarmId": "",
+  "EntryPoint": "docker-compose.yml",
+  "Env": [],
+  "ResourceControl": {
+    "Id": 5,
+    "ResourceId": "3_homarr_compose",
+    "SubResourceIds": [],
+    "Type": 6,
+    "UserAccesses": [],
+    "TeamAccesses": [],
+    "Public": false,
+    "AdministratorsOnly": true,
+    "System": false
+  },
+  "Status": 1,
+  "DeploymentStartStatus": 1,
+  "ProjectPath": "/data/compose/5",
+  "CreationDate": 1794776997,
+  "CreatedBy": "walas",
+  "UpdateDate": 1794785912,
+  "UpdatedBy": "walas",
+  "AdditionalFiles": null,
+  "AutoUpdate": null,
+  "Option": {
+    "Prune": false,
+    "HelmAtomic": false
+  },
+  "GitConfig": null,
+  "FromAppTemplate": false,
+  "Namespace": "",
+  "DeploymentStatus": [
+    {
+      "Status": 3,
+      "Time": 1794785912
+    },
+    {
+      "Status": 1,
+      "Time": 1794785916
+    }
+  ]
+}

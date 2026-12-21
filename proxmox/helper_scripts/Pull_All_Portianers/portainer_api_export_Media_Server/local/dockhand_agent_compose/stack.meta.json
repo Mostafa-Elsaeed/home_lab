@@ -1,0 +1,46 @@
+{
+  "Id": 21,
+  "Name": "dockhand_agent_compose",
+  "Type": 2,
+  "EndpointId": 3,
+  "SwarmId": "",
+  "EntryPoint": "docker-compose.yml",
+  "Env": [],
+  "ResourceControl": {
+    "Id": 17,
+    "ResourceId": "3_dockhand_agent_compose",
+    "SubResourceIds": [],
+    "Type": 6,
+    "UserAccesses": [],
+    "TeamAccesses": [],
+    "Public": false,
+    "AdministratorsOnly": true,
+    "System": false
+  },
+  "Status": 1,
+  "DeploymentStartStatus": 4,
+  "ProjectPath": "/data/compose/21",
+  "CreationDate": 1795963042,
+  "CreatedBy": "walas",
+  "UpdateDate": 1795964020,
+  "UpdatedBy": "walas",
+  "AdditionalFiles": null,
+  "AutoUpdate": null,
+  "Option": {
+    "Prune": false,
+    "HelmAtomic": false
+  },
+  "GitConfig": null,
+  "FromAppTemplate": false,
+  "Namespace": "",
+  "DeploymentStatus": [
+    {
+      "Status": 3,
+      "Time": 1795964020
+    },
+    {
+      "Status": 1,
+      "Time": 1795964896
+    }
+  ]
+}

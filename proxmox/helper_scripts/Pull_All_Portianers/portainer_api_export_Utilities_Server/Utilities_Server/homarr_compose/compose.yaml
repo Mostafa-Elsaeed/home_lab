@@ -1,0 +1,23 @@
+services:
+  homarr:
+    container_name: homarr
+    image: ghcr.io/homarr-labs/homarr:latest
+    restart: unless-stopped
+    volumes:
+      # - /var/run/docker.sock:/var/run/docker.sock # Optional, only if you want docker integration
+      - /root/docker-apps/homarr:/appdata
+    environment:
+      - SECRET_ENCRYPTION_KEY=3fe4180e7422a8073e2b871ef881a726120bede58ec3145874c70418836e7b75
+    ports:
+      - '7575:7575'
+# services:
+#   homarr:
+#     container_name: homarr
+#     image: ghcr.io/homarr-labs/homarr:latest
+#     restart: unless-stopped
+#     network_mode: host
+#     volumes:
+#       - /root/docker-apps/homarr:/appdata
+#     environment:
+#       - SECRET_ENCRYPTION_KEY=3fe4180e7422a8073e2b871ef881a726120bede58ec3145874c70418836e7b75
+#       - NODE_OPTIONS=--dns-result-order=ipv4first --network-family-autoselection-attempt-timeout=1500

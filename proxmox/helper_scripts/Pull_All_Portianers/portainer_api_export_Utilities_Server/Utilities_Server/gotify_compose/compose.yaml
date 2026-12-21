@@ -1,0 +1,14 @@
+services:
+  gotify:
+    image: gotify/server:latest
+    container_name: gotify
+    restart: unless-stopped
+    ports:
+      - "8099:80"
+    environment:
+      TZ: "Africa/Cairo"
+      GOTIFY_DEFAULTUSER_NAME: "walas"
+      GOTIFY_DEFAULTUSER_PASS: "Walasmst1544$4$"
+    volumes:
+      - /root/docker-apps/gotify/data:/app/data
+

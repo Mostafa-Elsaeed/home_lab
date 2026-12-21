@@ -1,0 +1,22 @@
+services:
+  cloudreve:
+    image: cloudreve/cloudreve:latest
+    container_name: cloudreve
+    restart: unless-stopped
+    ports:
+      - "5212:5212"
+      - "6888:6888"
+      - "6888:6888/udp"
+    volumes:
+      - /root/docker-apps/cloudreve:/cloudreve/data
+      - /mnt/Truenas_File_Server_Data/Cloudreve_Users_Data:/truenas_cloudreve_users
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 2G
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "3"

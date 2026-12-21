@@ -1,0 +1,47 @@
+# services:
+#   dozzle-agent:
+#     image: amir20/dozzle:latest
+#     command: agent
+#     environment:
+#       DOZZLE_CERT_PEM: |
+#         -----BEGIN CERTIFICATE-----
+#         MIIBQDCB86ADAgECAhBrn5/mer+c7Nx2QgZYQcS2MAUGAytlcDARMQ8wDQYDVQQK
+#         EwZEb3p6bGUwHhcNMjYxMjE2MTAyODAzWhcNMzExMjE2MTEyODAzWjARMQ8wDQYD
+#         VQQKEwZEb3p6bGUwKjAFBgMrZXADIQDIXEqHOBz6VISZKJN39wZp0FiPLYlKJuJt
+#         3yNQ7om7rKNhMF8wDgYDVR0PAQH/BAQDAgKEMB0GA1UdJQQWMBQGCCsGAQUFBwMB
+#         BggrBgEFBQcDAjAPBgNVHRMBAf8EBTADAQH/MB0GA1UdDgQWBBSEXEqZU0r0ydIv
+#         wYamNK0QzuwR8zAFBgMrZXADQQCbJ80a1CiIYa7Jvtko1+J6xkZTZhIevEAoBlTr
+#         fbDu7lqzF52DWeOCCm844Gc+gZgaJmzIBsbQyp0YBgM5HZgN
+#         -----END CERTIFICATE-----
+#       DOZZLE_KEY_PEM: |
+#         -----BEGIN PRIVATE KEY-----
+#         MC4CAQAwBQYDK2VwBCIEIK5FVGyg5g4RJZCledWQ0/UWMR4MpPNpT1b9nAZg49Hf
+#         -----END PRIVATE KEY-----
+#     volumes:
+#       - /var/run/docker.sock:/var/run/docker.sock
+#     ports:
+#       - 7007:7007
+services:
+  dozzle-agent:
+    image: amir20/dozzle:latest
+    command: agent
+    restart: unless-stopped
+    environment:
+      DOZZLE_CERT_PEM: |
+        -----BEGIN CERTIFICATE-----
+        MIIBQDCB86ADAgECAhBrn5/mer+c7Nx2QgZYQcS2MAUGAytlcDARMQ8wDQYDVQQK
+        EwZEb3p6bGUwHhcNMjYxMjE2MTAyODAzWhcNMzExMjE2MTEyODAzWjARMQ8wDQYD
+        VQQKEwZEb3p6bGUwKjAFBgMrZXADIQDIXEqHOBz6VISZKJN39wZp0FiPLYlKJuJt
+        3yNQ7om7rKNhMF8wDgYDVR0PAQH/BAQDAgKEMB0GA1UdJQQWMBQGCCsGAQUFBwMB
+        BggrBgEFBQcDAjAPBgNVHRMBAf8EBTADAQH/MB0GA1UdDgQWBBSEXEqZU0r0ydIv
+        wYamNK0QzuwR8zAFBgMrZXADQQCbJ80a1CiIYa7Jvtko1+J6xkZTZhIevEAoBlTr
+        fbDu7lqzF52DWeOCCm844Gc+gZgaJmzIBsbQyp0YBgM5HZgN
+        -----END CERTIFICATE-----
+      DOZZLE_KEY_PEM: |
+        -----BEGIN PRIVATE KEY-----
+        MC4CAQAwBQYDK2VwBCIEIK5FVGyg5g4RJZCledWQ0/UWMR4MpPNpT1b9nAZg49Hf
+        -----END PRIVATE KEY-----
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    ports:
+      - 7007:7007

@@ -1,0 +1,107 @@
+{
+  "Id": 19,
+  "Name": "komodo_stack_compose",
+  "Type": 2,
+  "EndpointId": 3,
+  "SwarmId": "",
+  "EntryPoint": "docker-compose.yml",
+  "Env": [
+    {
+      "name": "TZ",
+      "value": "Africa/Cairo"
+    },
+    {
+      "name": "COMPOSE_KOMODO_IMAGE_TAG",
+      "value": "latest"
+    },
+    {
+      "name": "KOMODO_PORT",
+      "value": "9120"
+    },
+    {
+      "name": "KOMODO_HOST",
+      "value": "http://192.168.1.246:9120"
+    },
+    {
+      "name": "KOMODO_TITLE",
+      "value": "Komodo"
+    },
+    {
+      "name": "KOMODO_FIRST_SERVER_NAME",
+      "value": "Utility-Host"
+    },
+    {
+      "name": "KOMODO_DB_USERNAME",
+      "value": "komodo"
+    },
+    {
+      "name": "KOMODO_DB_PASSWORD",
+      "value": "f9765030271eec61e6ae99c5064881e5"
+    },
+    {
+      "name": "KOMODO_INIT_ADMIN_USERNAME",
+      "value": "admin"
+    },
+    {
+      "name": "KOMODO_INIT_ADMIN_PASSWORD",
+      "value": "Walasmst1544$4$"
+    },
+    {
+      "name": "KOMODO_PASSKEY",
+      "value": "77df7f236142ea31970bb11a3502813902422fcc45849345"
+    },
+    {
+      "name": "KOMODO_WEBHOOK_SECRET",
+      "value": "4af7d79ada242c588c7218c07bea308964486316866f9a76"
+    },
+    {
+      "name": "KOMODO_JWT_SECRET",
+      "value": "15455508a1b373c4c29a113f84234a6518d41f7d98461542"
+    },
+    {
+      "name": "KOMODO_DATABASE_USERNAME",
+      "value": "komodo"
+    },
+    {
+      "name": "KOMODO_DATABASE_PASSWORD",
+      "value": "f9765030271eec61e6ae99c5064881e5"
+    }
+  ],
+  "ResourceControl": {
+    "Id": 19,
+    "ResourceId": "3_komodo_stack_compose",
+    "SubResourceIds": [],
+    "Type": 6,
+    "UserAccesses": [],
+    "TeamAccesses": [],
+    "Public": false,
+    "AdministratorsOnly": true,
+    "System": false
+  },
+  "Status": 1,
+  "DeploymentStartStatus": 1,
+  "ProjectPath": "/data/compose/19",
+  "CreationDate": 1796293926,
+  "CreatedBy": "walas",
+  "UpdateDate": 1796301318,
+  "UpdatedBy": "walas",
+  "AdditionalFiles": null,
+  "AutoUpdate": null,
+  "Option": {
+    "Prune": false,
+    "HelmAtomic": false
+  },
+  "GitConfig": null,
+  "FromAppTemplate": false,
+  "Namespace": "",
+  "DeploymentStatus": [
+    {
+      "Status": 3,
+      "Time": 1796301318
+    },
+    {
+      "Status": 1,
+      "Time": 1796301327
+    }
+  ]
+}

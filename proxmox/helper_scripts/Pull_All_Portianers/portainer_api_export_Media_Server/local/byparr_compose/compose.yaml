@@ -1,0 +1,18 @@
+services:
+  byparr:
+    image: ghcr.io/thephaseless/byparr:latest
+    container_name: byparr
+    environment:
+      - LOG_LEVEL=INFO
+      # - PROXY_SERVER=http://proxy.example.com:8080
+      # - PROXY_USERNAME=your_username
+      # - PROXY_PASSWORD=your_password
+    ports:
+      - "8191:8191"
+    restart: unless-stopped
+    networks:
+      - main_network
+networks:
+  main_network:
+    external: true
+

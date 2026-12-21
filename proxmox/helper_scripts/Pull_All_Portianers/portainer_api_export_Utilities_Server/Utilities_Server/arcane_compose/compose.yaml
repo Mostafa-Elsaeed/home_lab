@@ -1,0 +1,19 @@
+services:
+  arcane:
+    image: ghcr.io/getarcaneapp/manager:latest
+    container_name: arcane
+    ports:
+      - "3552:3552"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /root/docker-apps/arcane/data:/app/data
+      - /root/docker-apps:/root/docker-apps
+    environment:
+      - ARCANE_APP_URL=http://192.168.1.246:3552
+      - ARCANE_PROJECTS_DIRECTORY=/root/docker-apps
+      - ARCANE_ENCRYPTION_KEY=05317d2861cae4dc464cbc89bacbeeeb7b514b6084ef70a99b2f15136ac65dd5
+      - PUID=1000
+      - PGID=1000
+      - TZ=Africa/Cairo
+      - ARCANE_ANALYTICS_ENABLED=true
+    restart: unless-stopped

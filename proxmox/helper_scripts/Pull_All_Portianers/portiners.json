@@ -1,0 +1,29 @@
+{
+  "portainers": [
+    {
+      "name": "Media_Server",
+      "url": "https://192.168.1.250:9443",
+      "token": "ptr_vND9Pmt5VBnU9i+AbW1XQ7kuHXWmFqJ2Js/LNSW1Hg4=",
+      "enabled": true
+    },
+    {
+      "name": "Cam_Server",
+      "url": "http://192.168.1.247:9000",
+      "token": "ptr_y13WBB8Z8KlPVcvWL56kxIf/knf+VewVcKcTzdFg3FI=",
+      "enabled": true
+    },
+        {
+      "name": "Nginx_Server",
+      "url": "https://192.168.1.251:9443",
+      "token": "ptr_xvC7VNRMJuv3kICWoYuiRJDILjW1uGgIzBwiIdME8EY=",
+      "enabled": true
+    },
+    {
+      "name": "Utilities_Server",
+      "url": "https://192.168.1.246:9443",
+      "token": "ptr_eL5/ic7smTg1ASncKJ3dZcDhNNDhxfVzXt6x1BABbKk=",
+      "enabled": true
+    }
+  ]
+}
+

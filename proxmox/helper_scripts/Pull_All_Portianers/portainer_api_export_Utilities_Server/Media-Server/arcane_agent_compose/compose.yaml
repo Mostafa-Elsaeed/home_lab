@@ -1,0 +1,13 @@
+# Agent - connects outbound, no exposed ports required
+services:
+  arcane-agent:
+    image: ghcr.io/getarcaneapp/agent:latest
+    container_name: arcane-agent
+    restart: unless-stopped
+    environment:
+      - ARCANE_AGENT=true
+      - ARCANE_AGENT_TRANSPORT=auto
+      - ARCANE_AGENT_TOKEN=arc_etkn_aHR0cDovLzE5Mi4xNjguMS4yNDY6MzU1Mg.790c559dc11769349814897bebd265c5b095496280cd186b9469be9a8707a0b6
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /root/docker-apps/arcane_agent/data:/app/data

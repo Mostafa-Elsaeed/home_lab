@@ -1,0 +1,11 @@
+services:
+  uptime-kuma:
+    image: louislam/uptime-kuma:2-slim
+    container_name: uptime-kuma
+    restart: unless-stopped
+    volumes:
+      - /root/docker-apps/uptime-kuma/data:/app/data
+    ports:
+      - "3010:3001"
+    mem_limit: 512m
+

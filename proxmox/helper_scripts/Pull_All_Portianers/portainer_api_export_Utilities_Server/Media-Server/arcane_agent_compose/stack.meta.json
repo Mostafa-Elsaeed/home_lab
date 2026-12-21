@@ -1,0 +1,46 @@
+{
+  "Id": 18,
+  "Name": "arcane_agent_compose",
+  "Type": 2,
+  "EndpointId": 4,
+  "SwarmId": "",
+  "EntryPoint": "docker-compose.yml",
+  "Env": [],
+  "ResourceControl": {
+    "Id": 18,
+    "ResourceId": "4_arcane_agent_compose",
+    "SubResourceIds": [],
+    "Type": 6,
+    "UserAccesses": [],
+    "TeamAccesses": [],
+    "Public": false,
+    "AdministratorsOnly": true,
+    "System": false
+  },
+  "Status": 1,
+  "DeploymentStartStatus": 1,
+  "ProjectPath": "/data/compose/18",
+  "CreationDate": 1796171718,
+  "CreatedBy": "walas",
+  "UpdateDate": 1796172320,
+  "UpdatedBy": "walas",
+  "AdditionalFiles": null,
+  "AutoUpdate": null,
+  "Option": {
+    "Prune": false,
+    "HelmAtomic": false
+  },
+  "GitConfig": null,
+  "FromAppTemplate": false,
+  "Namespace": "",
+  "DeploymentStatus": [
+    {
+      "Status": 3,
+      "Time": 1796172320
+    },
+    {
+      "Status": 1,
+      "Time": 1796172322
+    }
+  ]
+}

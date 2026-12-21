@@ -1,0 +1,13 @@
+services:
+  whatsupdocker:
+    image: getwud/wud:latest
+    container_name: wud
+    ports:
+      - "3055:3000"
+    environment:
+      - WUD_AUTH_ADMIN_USER=admin
+      - WUD_AUTH_ADMIN_PASSWORD=MySecurePassword123
+      - WUD_WATCHER_DOCKER_WATCHDIGEST=true
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    restart: unless-stopped

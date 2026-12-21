@@ -1,0 +1,12 @@
+services:
+  hawser:
+    image: ghcr.io/finsys/hawser:latest
+    container_name: hawser
+    restart: unless-stopped
+    ports:
+      - "2376:2376"
+    environment:
+      TOKEN: "a3a0aea7cb326e4f8aa96c2041ea4bb87a1a3d662a95f3b1e29ac57e5b7798e6"
+      TZ: "Africa/Cairo"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
