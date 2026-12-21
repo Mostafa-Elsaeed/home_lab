@@ -1,0 +1,16 @@
+{
+  "portainers": [
+    {
+      "name": "Media_Server",
+      "url": "http://10.10.10.1:9000",
+      "token": "ptr_replace_with_media_token",
+      "enabled": true
+    },
+    {
+      "name": "Utilities_Server",
+      "url": "http://10.10.10.1:9000",
+      "token": "ptr_replace_with_util_token",
+      "enabled": true
+    }
+  ]
+}
